@@ -1,0 +1,775 @@
+# horin — Specification
+
+> Time, on your terms — a minimalistic, fast, native calendar for macOS, built with Rust and Tauri.
+
+## 1. Vision
+
+horin is a quiet, fast calendar. It reads and writes the calendars that are already set up on the
+Mac. Google, iCloud, Exchange and CalDAV accounts are added once in **System Settings → Internet
+Accounts**, and horin sees them through Apple's **EventKit**. horin has no sign-in screen, no
+OAuth, no API keys and no server of its own. macOS syncs the accounts, and horin shows them.
+
+It works like Notion Calendar. You get a clean week grid, a sidebar of calendars you can show or
+hide, keyboard-first navigation, and events you create by dragging on the grid. There is also a
+small menu bar item that shows your next event and how long until it starts.
+
+Design language: same family as **kayet**, **nox** and **zora**, i.e. macOS-native + Linear. That
+means generous whitespace, a soft neutral palette, 1px hairlines, crisp system typography, quick
+and restrained motion, and nothing on screen that doesn't need to be there. Light and dark
+themes get equal care.
+
+## 2. Goals & Non-Goals
+
+### Goals
+- **Zero-login:** every calendar comes from EventKit (macOS Internet Accounts). Google accounts
+  work without horin ever talking to Google.
+- Browse events in Day, Week (default) and Month views, plus a mini month in the sidebar.
+- Show / hide individual calendars, grouped by account, and keep that choice between launches.
+- Create events quickly. Drag on the grid or press `C`. Fill in title, time, calendar, location,
+  notes, URL, alert and simple repeat.
+- Edit, move, resize and delete events in writable calendars. Without this, a mistake made while
+  creating an event couldn't be fixed.
+- **Menu bar item** with the upcoming event, in four configurable styles (see 7): event +
+  countdown, countdown only, icon only (details on click), or no item at all.
+- Light and dark themes that follow the system by default. The kayet theme files are reused.
+- Optional local **MCP server**, switched on/off in Settings, so AI agents (Claude Code, …) can
+  read calendars, find free time and create events (see 11).
+- Instant startup, smooth scrolling, low idle CPU (see 14).
+
+### Non-Goals (v1)
+- Signing in to Google / Microsoft / anything else, or calling any calendar web API.
+- **Adding or editing invitees, and creating video-conference links (Meet / Zoom).** EventKit
+  treats attendees as read-only and can't create Google Meet links. Existing attendees and
+  conference links are *shown*.
+- Replying to invitations (accept / decline). EventKit can't do this for CalDAV accounts. An
+  event with a pending invitation offers `Open in Calendar` to reply there.
+- Reminders / tasks (`EKReminder`).
+- Creating, renaming or deleting calendars or accounts. That is done in Calendar.app or System
+  Settings.
+- Scheduling links, availability sharing, team calendars.
+- Built-in AI, natural-language event parsing (post-v1, see 17). horin runs no model and holds no
+  API keys. The MCP server (11) lets external agents in, but horin isn't one itself.
+- Multiple main windows.
+- Platforms other than macOS (EventKit is Apple-only).
+
+## 3. Tech Stack
+
+| Layer              | Choice                                                                                   |
+|--------------------|------------------------------------------------------------------------------------------|
+| Language (core)    | Rust (edition 2024)                                                                      |
+| App shell          | Tauri 2.x                                                                                |
+| Calendar data      | EventKit via `objc2` + `objc2-event-kit` / `objc2-foundation` (no Swift helper)          |
+| Frontend           | TypeScript, vanilla (no framework, like kayet), built with Vite                          |
+| Date / time        | Rust: `chrono` + `chrono-tz`; frontend: small hand-written helpers in `ui/time.ts` on top of `Intl` (no moment / date-fns) |
+| Menu bar           | Tauri `tray-icon` (`TrayIconBuilder`, template image + `set_title`)                       |
+| MCP server         | `hyper` 1.x + `tokio` on 127.0.0.1, MCP Streamable HTTP (JSON-RPC via `serde_json`), token in Keychain (`security-framework`) |
+| Config             | `serde` + TOML at `~/.horin/config.toml`                                                 |
+| Paths              | `dirs`                                                                                   |
+| Build / CI         | `cargo`, `tauri-cli`, GitHub Actions (signing + notarization on tag, as in kayet)        |
+
+Targets: **Apple Silicon (`aarch64-apple-darwin`)** and **Intel (`x86_64-apple-darwin`)**, one
+`.dmg` per architecture (`horin-macos-aarch64.dmg`, `horin-macos-x86_64.dmg`). Minimum macOS:
+**14 Sonoma**, which has the full-access calendar permission API.
+
+Keep dependencies minimal. The binary should be small and startup instant.
+
+## 4. Core Concepts
+
+### 4.1 Calendar access (EventKit)
+- On first launch horin calls `EKEventStore.requestFullAccessToEventsWithCompletion`. The
+  `Info.plist` contains `NSCalendarsFullAccessUsageDescription` ("horin shows and creates events
+  in the calendars set up on this Mac."). The hardened runtime entitlement
+  `com.apple.security.personal-information.calendars` is set.
+- **Onboarding** (shown only while access isn't granted) is a single, centred screen with the
+  logo, one sentence, and an `Allow Calendar Access` button.
+  - When access is **denied / restricted**, the screen says how to fix it and has
+    `Open Privacy Settings`
+    (`x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars`). horin
+    re-checks the status every time the window is focused.
+  - When access is **granted but no accounts exist**, it says: "Add a Google account in System
+    Settings → Internet Accounts and turn on Calendars." It has `Open Internet Accounts`. Local
+    "On My Mac" calendars still count as accounts.
+- horin uses **one shared `EKEventStore`**, owned by the Rust core. The frontend never touches
+  EventKit.
+- **Live updates:** horin observes `EKEventStoreChangedNotification`. On a change it invalidates
+  the cached ranges and emits `calendar://changed` to the frontend, which re-fetches only the
+  visible range. Notifications are debounced to 250 ms. A change made by horin itself also causes
+  a notification, and it's handled the same way.
+- **Refresh:** `⌘R` / `View → Refresh` calls `refreshSourcesIfNecessary` so macOS pulls from the
+  server now. Apart from that, horin relies on the system's own sync schedule.
+
+### 4.2 Account (source)
+- An `EKSource` is an account, e.g. `name@gmail.com` (CalDAV), `iCloud`, `On My Mac`,
+  `Subscribed Calendars`, `Other`.
+- The sidebar groups calendars under their account. Accounts are sorted: CalDAV / Exchange
+  accounts alphabetically by title, then iCloud, On My Mac, Subscribed, Birthdays.
+
+### 4.3 Calendar
+- An `EKCalendar` has a title, a color (`CGColor`, converted to hex), a type and
+  `allowsContentModifications`.
+- **Visibility** is horin's own setting. It is stored in config by `calendarIdentifier`, so
+  hiding a calendar in horin doesn't affect Calendar.app or other devices. New calendars are
+  visible by default.
+- A calendar that is **read-only** (subscribed, holidays, birthdays, shared read-only) is never
+  offered when creating an event, and its events can't be dragged.
+- **Default calendar for new events:** set in config. If it's unset or not writable, horin uses
+  `defaultCalendarForNewEvents`.
+
+### 4.4 Event
+Fields horin reads from `EKEvent`:
+
+| Field              | Source                                         | Notes                                     |
+|--------------------|------------------------------------------------|-------------------------------------------|
+| id                 | `calendarItemIdentifier` + occurrence start    | identifies one occurrence of a series      |
+| external id        | `calendarItemExternalIdentifier`               | stable across devices (for deep links)    |
+| title              | `title`                                        | "(No title)" in muted text when empty     |
+| start / end        | `startDate` / `endDate`, `timeZone`            | floating events shown in local time        |
+| all-day            | `isAllDay`                                     |                                           |
+| calendar           | `calendar`                                     | color and visibility                      |
+| location           | `location`, `structuredLocation`               |                                           |
+| notes              | `notes`                                        | plain text; links detected                 |
+| url                | `URL`                                          |                                           |
+| availability       | `availability`                                 | busy / free / tentative                    |
+| status             | `status`                                       | cancelled events struck through            |
+| organizer          | `organizer`                                    | read-only                                  |
+| attendees          | `attendees` (`EKParticipant`)                  | read-only: name, email, status, role       |
+| my status          | the `EKParticipant` where `isCurrentUser`      | declined events dimmed (see 6.4)           |
+| recurrence         | `hasRecurrenceRules`, `recurrenceRules`        |                                           |
+| alarms             | `alarms`                                       |                                           |
+| conference link    | detected (see 4.5)                             |                                           |
+
+### 4.5 Conference links
+horin looks for the first meeting URL in this order: `URL`, `location`, `notes`. It recognizes
+Google Meet (`meet.google.com/…`), Zoom (`*.zoom.us/j/…`, `zoommtg://`), Microsoft Teams
+(`teams.microsoft.com/l/meetup-join/…`), Webex and Slack huddles. When one is found, a
+`Join` button appears on the event (details panel, popover, menu bar popover) and opens the
+URL with `open`. Zoom links are rewritten to `zoommtg://` when the Zoom app is installed.
+
+### 4.6 Time zones
+- Everything is shown in the **system time zone**. horin follows changes live
+  (`NSSystemTimeZoneDidChangeNotification`).
+- Optionally a **secondary time zone** gets its own narrow time column next to the primary one,
+  as in Notion Calendar (`[view] secondary_timezone = "America/New_York"`, off by default).
+- Events created in horin use the system time zone. All-day events are floating.
+
+## 5. Window & Layout
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────────┐
+│ ● ● ●   December 2026          ‹  Today  ›          Day  Week  Month          ⌘K  ◐  │ ← title bar
+├───────────────┬──────────────────────────────────────────────────────┬───────────────┤
+│  Dec 2026 ‹ › │       Mon 30   Tue 1   Wed 2   Thu 3   Fri 4  Sat 5  │ Design review │
+│ M T W T F S S │ all-day [ Offsite ─────────────── ]                  │ 14:00 – 15:00 │
+│ …mini month…  ├──────────────────────────────────────────────────────┤ ○ Work        │
+│               │ 09 │       │ ▌Standup│       │       │       │       │               │
+│ name@gmail    │ 10 │       │         │ ▌1:1  │       │       │       │ [ Join Meet ] │
+│  ■ Work       │ 11 │───────┼─────────┼───────┼── now ●─────────────  │ 📍 Room 3     │
+│  ■ Personal   │ 12 │       │         │       │       │       │       │ 👥 4 guests   │
+│  □ Holidays   │ 13 │       │         │       │       │       │       │ notes…        │
+│ iCloud        │ 14 │       │         │ ▌Design review│       │       │               │
+│  ■ Family     │    │       │         │       │       │       │       │               │
+└───────────────┴──────────────────────────────────────────────────────┴───────────────┘
+   sidebar (⌘\)                     calendar grid                        details (on select)
+```
+
+Three regions, left to right:
+1. **Sidebar** (shown by default, toggle `⌘\`): mini month, then calendars grouped by account.
+2. **Calendar grid** (always present).
+3. **Details panel** (shown only while an event is selected, `Esc` closes it).
+
+### 5.1 Window chrome
+- Tauri window with `titleBarStyle: "Overlay"`, `hiddenTitle: true`, `transparent: true` (as in
+  kayet). Native traffic lights sit at the top-left of the sidebar.
+- The sidebar uses native vibrancy (`NSVisualEffectView`, sidebar material). With Reduce
+  Transparency on it is a solid `--bg-sidebar`.
+- The title bar is always visible (unlike kayet, where it hides). It's 44px, draggable
+  (`data-tauri-drag-region`), with no bottom border. The grid's day header is the visual
+  separator.
+- Title bar contents:
+  - **Left:** current period ("December 2026"; in Week view a week that spans two months shows
+    "Nov – Dec 2026"), then `‹`, `Today`, `›`.
+  - **Center:** segmented control `Day · Week · Month`.
+  - **Right:** icon-only controls (16px, 1.5px stroke, `--text-muted`, `--text` on hover):
+    command palette (`⌘K`), appearance (`⌘⇧L`), settings (`⌘,`).
+- The window size, position, sidebar width and last view are restored at launch.
+- Closing the window (`⌘W`) hides it. horin keeps running when the menu bar item is enabled
+  (see 7). `⌘Q` quits.
+- Dock icon: shown by default. `[app] show_in_dock = false` makes horin a menu-bar-only app
+  (`ActivationPolicy::Accessory`). The window then opens from the menu bar or the global
+  shortcut.
+
+### 5.2 Sidebar
+- **Mini month** at the top: 6×7 grid, today in a filled `--text` circle, the visible range
+  shaded subtly, days with events marked with a 3px dot (`--text-muted`). Clicking a day moves
+  the main view there. `‹ ›` change the month.
+- **Calendars** below, grouped by account. Each account heading is small, muted and uppercase,
+  and can be collapsed. Each row has a 12px rounded square in the calendar's color: filled when
+  visible, outlined when hidden. Then the title. Clicking toggles visibility.
+  - `⌥`-click shows *only* that calendar. `⌥`-click again restores the previous set.
+  - Right-click (native context menu): `Show Only This`, `Show All`, `Hide All in Account`,
+    `Set as Default for New Events` (writable only), `Copy Calendar ID`.
+  - A read-only calendar shows a small lock glyph on hover.
+- Sidebar width: 200–320px, drag the hairline to resize. Default 232px.
+
+### 5.3 Command palette (`⌘K`)
+Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It contains:
+- **Actions:** New Event, Go to Today, Go to Date… (accepts `dec 24`, `2026-12-24`, `+3d`,
+  `next mon`), Day / Week / Month view, Toggle Sidebar, Refresh, Switch Theme…, Switch
+  Appearance…, Settings…, Menu Bar Style…, Show / Hide calendar `<name>`.
+- **Event search:** typing at least 2 characters also searches event titles, locations and
+  notes from 1 year back to 1 year ahead, in visible calendars. Results show date, time and a
+  calendar color dot. `Enter` jumps to the event and selects it. Search runs in Rust on a
+  background thread and the frontend shows only the latest query.
+
+### 5.4 Dialogs & notices
+- No native alerts. Confirmations (delete a recurring event, discard changes) use an in-window
+  sheet in the kayet style: 12px radius, dimmed backdrop, primary action on the right, `Esc`
+  cancels.
+- Errors (e.g. save failed because the calendar became read-only) are shown in a small,
+  non-blocking toast at the bottom centre that disappears after 4 s.
+
+## 6. Calendar Views
+
+### 6.1 Common
+- Navigation: `‹` / `›` or `J` / `K` (also `←` / `→` when nothing is focused) move by one
+  period; `T` goes to today; `D`, `W`, `M` switch view. Two-finger horizontal swipe on the grid
+  moves by one period with a 150 ms slide (no slide under Reduce Motion).
+- First day of week, 12/24h clock and week numbers follow the system locale. Each can be
+  overridden in config.
+- Weekends are shaded slightly (`--bg-weekend`). `[view] show_weekends = false` hides them in
+  Week view (5-day week).
+- Only events from **visible** calendars are rendered.
+- Fetching: the Rust core fetches the visible range plus one period before and after, so moving
+  to the next period is instant. EventKit predicates are capped at 4 years, which is far more
+  than horin ever asks for.
+
+### 6.2 Week view (default) and Day view
+- Time grid from 00:00 to 24:00. The hour height is configurable (default 48px; `⌘+` / `⌘-`
+  zoom between 32 and 96px). On open the grid scrolls so that the current time sits roughly a
+  third of the way down. On another week it scrolls to `[view] day_start_hour` (default 8).
+- **All-day lane** above the grid: multi-day bars span days, up to 3 rows, then "+N more"
+  expands the lane.
+- **Now line:** 1px `--accent` line with a 6px dot across today's column, plus a fainter line
+  across the other days. It moves once a minute.
+- **Event block:** 4px-radius rectangle. The fill is the calendar color at 18% (light) / 28%
+  (dark) alpha. A 3px left bar in the full calendar color. Title in `--text` 12px/600, time below
+  in `--text-muted` 11px. Blocks shorter than 30 min show title and time on one line.
+  Overlapping events are laid out in columns (each cluster gets its column count from its
+  widest overlap, and blocks expand right when the column next to them is free).
+- Past events are rendered at 60% opacity.
+- **Day view** is the same grid with one column, plus the details panel shown for the selected
+  event (or the next one).
+
+### 6.3 Month view
+- 6-week grid. Each day cell lists events as one-line chips: color dot + time + title. All-day
+  and multi-day events are colored bars. If the cell is full, "+N more" opens a popover with the
+  whole day.
+- Double-click on a day opens Day view for it.
+
+### 6.4 Event states
+| State                          | Rendering                                                   |
+|--------------------------------|-------------------------------------------------------------|
+| Selected                       | 1.5px `--text` outline, details panel open                   |
+| Declined by me                 | title struck through, 40% opacity (hidden if `[view] show_declined = false`) |
+| Invitation pending (needs reply) | dashed outline, calendar-color text on `--bg`              |
+| Tentative / maybe              | diagonal hatching in the fill                               |
+| Free (availability)            | fill at half alpha                                          |
+| Cancelled                      | struck through                                              |
+| Read-only calendar             | normal look; no drag handles                                 |
+
+### 6.5 Details panel
+- Width 300px, slides in from the right (150 ms, ease-out), hairline on its left.
+- Contents in this order. Empty fields are left out.
+  title (editable inline if writable) · date & time ("Tue, Dec 1 · 14:00 – 15:00 (1h)") ·
+  repeat summary · calendar (color dot + name; a dropdown if writable) · **Join** button ·
+  location (clickable → Maps) · URL · attendees (avatar initials, name, status icon; organizer
+  first; "+N more") · alerts · notes (links clickable, plain text).
+- Footer: `Open in Calendar` (opens the event in Calendar.app via `ical://` /
+  AppleScript fallback), `Duplicate`, `Delete` (writable only).
+- `Esc` or clicking empty grid space closes it.
+
+## 7. Menu Bar Item
+
+The menu bar item shows the next event at a glance, like Notion Calendar's.
+
+### 7.1 Styles
+Picked in Settings → Menu Bar, in the command palette (`Menu Bar Style…`), or with
+`[menubar] style`:
+
+| Style                 | Menu bar shows                                   | Example                    |
+|-----------------------|--------------------------------------------------|----------------------------|
+| `event_and_countdown` (default) | icon + event title + time until it      | `▣ Design review · in 12m` |
+| `countdown`           | icon + time only                                 | `▣ in 12m`                 |
+| `icon`                | icon only; everything else is in the popover on click | `▣`                  |
+| `off`                 | no menu bar item at all                          | —                          |
+
+- In every style except `off`, **clicking the item opens the popover** (7.3).
+- The **icon** is a monochrome template image (adapts to light/dark menu bars) of a small
+  calendar page with **today's day number** drawn in it. It is re-rendered at midnight.
+  Rendered at 1× and 2×.
+- With nothing to show (no qualifying event within the look-ahead), `event_and_countdown` and
+  `countdown` fall back to the icon alone.
+
+### 7.2 Which event and what text
+Candidate events: from calendars that are visible (or from `[menubar] calendars` when set),
+not all-day, not declined, not cancelled, and not marked free when `skip_free = true`.
+
+Selection, evaluated each tick:
+1. An event **starting within the next `soon_minutes`** (default 15) wins, even when another
+   event is in progress, because it's what you need to get ready for.
+2. Otherwise, an event **in progress** (the latest-started one, if several).
+3. Otherwise, the **next upcoming event** that starts within `lookahead_hours` (default 12)
+   and (with `today_only = true`, default) still today.
+
+Text:
+| Situation                    | Text                         |
+|------------------------------|------------------------------|
+| starts in ≥ 1 h              | `in 1h 25m` (`in 3h` when the minutes are 0) |
+| starts in 1–59 min           | `in 12m`                     |
+| starts in < 1 min            | `now`                        |
+| in progress                  | `12m left` / `1h 5m left`    |
+
+- In `event_and_countdown` the title is truncated to `max_title_length` (default 24) characters
+  with an ellipsis and separated by ` · `. Font: system menu bar font. Digits use the
+  monospaced variant (`monospacedDigitSystemFont`) so the width doesn't jitter. This needs an
+  attributed title through `objc2-app-kit` on the `NSStatusItem` button, because Tauri's
+  `set_title` can't do it.
+- **Ticks** are aligned to the start of each minute. horin uses no per-second timer. The tick
+  is also recomputed immediately on `calendar://changed`, wake from sleep
+  (`NSWorkspaceDidWakeNotification`) and time zone change.
+- Optional: `[menubar] highlight_soon = true` (default) draws the title in the system accent
+  color during the last `soon_minutes` before the start.
+
+### 7.3 Popover
+- A borderless, non-activating, rounded (12px) panel anchored under the item (positioned from
+  the tray icon rect). Vibrancy background, 320px wide, height fits the content up to 480px.
+  It closes on outside click or `Esc`.
+- Contents:
+  1. **Next / current event card:** title, time range, relative time ("in 12m" / "12m left"),
+     calendar dot + name, location, and a prominent **Join** button when there's a conference
+     link (4.5).
+  2. **Rest of today:** compact list (time · color dot · title). Past events are hidden.
+     "Nothing else today" when empty.
+  3. **Tomorrow:** first 3 events, collapsed under a muted heading.
+  4. Footer: `Open horin` (`⌘O`), `New Event…` (opens the main window with the create popover),
+     `Settings…`, `Quit`.
+- Clicking an event opens the main window, jumps to the event and selects it.
+- The popover is a second Tauri webview window (`menubar`) built from the same frontend bundle
+  with its own entry point. It's created hidden at startup so it opens instantly.
+
+### 7.4 Global shortcut
+`[app] global_shortcut` (default `⌃⌥⌘C`, empty disables) toggles the main window from anywhere,
+via `tauri-plugin-global-shortcut`.
+
+## 8. Creating & Editing Events
+
+### 8.1 Creating
+Entry points:
+- **Drag** on the time grid. A ghost block snaps to 15 min (`⌥` while dragging: 5 min) and shows
+  its range live. Releasing opens the create popover anchored to the block.
+- **Click** on an empty grid slot creates a 30-min event (configurable `default_duration`) at
+  that slot. In Month view and in the all-day lane it creates an all-day event.
+- `C` or `⌘N`: a new event at the next half hour today (or on the first day of the period when
+  today isn't visible).
+- Command palette → `New Event`, menu bar popover → `New Event…`.
+
+**Create popover** (anchored to the block, 340px, the title is focused):
+- Title (single line, placeholder "New event").
+- Date and time row: start, end, `All-day` toggle. Times accept typed input (`9`, `930`,
+  `9:30p`, `14`). The end time keeps the duration when the start changes.
+- Calendar dropdown, writable calendars only, grouped by account, with a color dot. Defaults
+  to the default calendar (4.3).
+- Optional, behind `More options` (remembered while horin runs): location, URL, notes, alert
+  (None / At time / 5, 10, 15, 30 min / 1 h / 1 day before; default from config), repeat (Never /
+  Daily / Weekdays / Weekly on `<day>` / Monthly / Yearly, with an optional end date),
+  availability (Busy / Free).
+- `⌘Enter` or `Save` saves (`EKEventStore.saveEvent:span:commit:error:` with `commit = true`).
+  `Esc` or clicking outside **discards** an untouched new event. If anything was typed, the
+  event is saved. This matches Notion Calendar, where an outside click doesn't lose the title.
+- The new block is shown right away (optimistic) and replaced when the store confirms. If the
+  save fails, the block is removed and a toast shows the error.
+
+### 8.2 Editing
+- Writable events only. Read-only ones show no handles, and their fields aren't editable.
+- **Move:** drag the block (across days in Week view, across cells in Month view). **Resize:**
+  drag the bottom edge (top edge with `⌥`). Both snap like creation.
+- **Fields:** edited in the details panel. Each field saves on blur / `Enter`.
+- **Recurring events:** any change asks with a sheet: `This Event` (`EKSpan.thisEvent`) /
+  `This and Following Events` (`EKSpan.futureEvents`) / `Cancel`. Changing the repeat rule itself
+  always uses future events.
+- **Events with attendees I organize:** horin warns once per event, "Guests won't get an update
+  email from horin. Changes sync through your account." Google sends updates itself for
+  CalDAV changes, but that's not guaranteed for every provider.
+- **Undo:** `⌘Z` undoes the last create / move / resize / delete / field edit made in this
+  session (kept in memory, 20 steps). Undoing a delete re-creates the event with the same fields.
+  Attendees can't be restored, so for an event that had guests the undo is not offered and the
+  delete sheet says so.
+
+### 8.3 Deleting
+- `⌫` on a selected writable event, or `Delete` in the details panel / context menu.
+- Single event: deleted immediately (undo with `⌘Z`). Recurring: the span sheet as in 8.2.
+- An event with other guests: a confirmation sheet "Delete event for everyone?"
+
+### 8.4 Context menu (native) on an event
+`Join` (when available) · `Open in Calendar` · `Duplicate` · `Copy Link` (conference / URL) ·
+`Copy Event Details` (title, time, location, link as plain text) · `Delete`.
+
+## 9. Theming
+
+Same model as kayet (see kayet SPEC §9). horin can load kayet theme files unchanged.
+
+- `theme = "horin"` (default) is the built-in palette. Any other value is the name of a theme
+  file, `~/.horin/themes/<name>.toml`, or a bundled one. The bundled themes are the same set as
+  kayet's: `catppuccin`, `everforest`, `flexoki`, `gruvbox`, `kanagawa`, `nord`, `rose-pine`,
+  `solarized`, `tokyo-night`, `zenwritten`, `modus`, `1984`, `ayu`, `bluloco`, `github`,
+  `vitesse`, `white`.
+- Base tokens come from the theme file (`bg`, `bg-sidebar`, `text`, `text-muted`, `border`,
+  `accent`, `selection`). horin derives its own tokens from them (`--bg-weekend`,
+  `--grid-line`, `--now-line`, `--event-alpha`). Syntax-highlight keys are ignored.
+- `mode = "system" | "light" | "dark"`, default `system`, which follows macOS live.
+  `⌘⇧L` lists the modes and `Switch Theme…` lists the palettes. Moving the highlight previews
+  live, `Esc` reverts, `Enter` applies and saves.
+- **Calendar colors are never themed.** They come from EventKit. In dark mode the fill alpha is
+  higher and the text stays `--text`, so every calendar color stays readable (WCAG AA for event
+  text).
+- No flash of the wrong theme at launch: the theme is resolved in Rust and inlined before first
+  paint.
+- All colors are CSS custom properties. Components contain no hardcoded colors.
+
+### Palette (built-in `horin`, indicative)
+
+| Token            | Light       | Dark        |
+|------------------|-------------|-------------|
+| `--bg`           | `#FFFFFF`   | `#0F0F10`   |
+| `--bg-sidebar`   | `#F7F7F8`   | `#161618`   |
+| `--bg-weekend`   | `#FAFAFA`   | `#131315`   |
+| `--text`         | `#171717`   | `#EDEDED`   |
+| `--text-muted`   | `#737373`   | `#8A8A8F`   |
+| `--border`       | `#EBEBEB`   | `#2A2A2E`   |
+| `--grid-line`    | `#F2F2F2`   | `#1E1E21`   |
+| `--accent`       | `#E5484D`   | `#FF6369`   |
+| `--selection`    | `#17171714` | `#EDEDED1A` |
+
+- Accent (now line, today marker, focus ring) is a soft red, a nod to the classic calendar.
+  It's used only for small signals, never for button fills. Primary buttons are monochrome
+  (`--text` fill, `--bg` text), as in zora.
+- Typography: system font (`-apple-system`, SF Pro). Sizes: 11 / 12 / 13 / 15 / 20px. Weights:
+  400 / 500 / 600. Tabular numerals for all times.
+- Corners: 4px event blocks, 6px interactive elements, 12px floating panels.
+- Motion: 120–150 ms ease-out. No bounce. Hover states are instant. Everything is disabled under
+  Reduce Motion.
+- Icons: 1.5px stroke line icons, monochrome.
+- Respect Reduce Motion, Reduce Transparency and Increase Contrast (Increase Contrast forces
+  `--border` / `--grid-line` to stronger values and uses full-alpha event outlines).
+
+## 10. Configuration
+
+Location: `~/.horin/config.toml`. Missing file or keys → defaults, written back.
+
+```toml
+[app]
+show_in_dock = true
+launch_at_login = false        # via SMAppService (tauri-plugin-autostart)
+global_shortcut = "Ctrl+Alt+Cmd+C"
+
+[ui]
+theme = "horin"
+mode = "system"                # "system" | "light" | "dark"
+sidebar_visible = true
+sidebar_width = 232
+
+[view]
+default_view = "week"          # "day" | "week" | "month" — also the last-used view is restored
+first_day_of_week = "system"   # "system" | "monday" | "sunday" | "saturday"
+time_format = "system"         # "system" | "12h" | "24h"
+show_weekends = true
+show_week_numbers = false
+show_declined = true
+day_start_hour = 8
+hour_height = 48
+secondary_timezone = ""        # IANA name, e.g. "America/New_York"; empty = off
+
+[calendars]
+hidden = []                    # calendarIdentifier values hidden in horin
+default = ""                   # calendarIdentifier for new events; empty = system default
+
+[events]
+default_duration = 30          # minutes
+default_alert = 10             # minutes before; -1 = none
+snap_minutes = 15
+
+[menubar]
+style = "event_and_countdown"  # "event_and_countdown" | "countdown" | "icon" | "off"
+calendars = []                 # empty = all visible calendars
+max_title_length = 24
+soon_minutes = 15
+lookahead_hours = 12
+today_only = true
+skip_free = false
+highlight_soon = true
+
+[mcp]
+enabled = false                # local MCP server (see 11); token lives in the Keychain, not here
+port = 7387
+allow_changes = true           # write tools (create / update / delete); false = read-only
+calendars = []                 # calendarIdentifier values agents can see; empty = all
+
+[window]
+width = 1200
+height = 780
+x = 0
+y = 0
+
+[updates]
+check_automatically = true
+```
+
+- **Settings panel** (`⌘,`, title bar sliders icon, menu bar popover): centred sheet with tabs,
+  in the kayet style. Tabs:
+  - **General:** dock icon, launch at login, global shortcut, updates.
+  - **Appearance:** theme, mode.
+  - **Calendar:** default view, first day of week, time format, weekends, week numbers,
+    declined events, day start, secondary time zone, default calendar, duration, alert.
+  - **Menu Bar:** style picker with a live preview of each style, then the calendars used, title
+    length, "soon" threshold, look-ahead, today only.
+  - **MCP:** enable switch, status, connection command, regenerate token, allow changes,
+    calendars agents can see, activity log (see 11.1).
+  - **Accounts:** read-only list of accounts and their calendars, plus `Open Internet Accounts…`
+    with a one-line explanation that accounts are managed by macOS.
+  Every change applies immediately and is saved. `Edit as Text File` opens `config.toml` in the
+  default editor. External edits are reloaded when the horin window is focused.
+- `[session]` (app-owned): last view and date, skipped update version, last-seen version.
+
+## 11. MCP Server
+
+horin can run a local **MCP server**, so that Claude Code, Claude Desktop or any other MCP
+client can read the user's calendars and plan with them. Examples: "what's on my plate
+tomorrow?", "find a free hour on Thursday", "block 2h for deep work every morning next week".
+The client goes through horin, so EventKit permission and Google accounts stay with horin and
+the client needs no Google access of its own.
+
+### 11.1 Turning it on and off
+- **Off by default.** Settings → **MCP** has a switch, `Enable MCP server`. It takes effect
+  immediately: the server starts or stops without a restart. The switch is also in the command
+  palette (`Toggle MCP Server`).
+- When it's on, the MCP tab shows:
+  - status: `Running on 127.0.0.1:7387` (or the error, e.g. port in use);
+  - the **connection command**, ready to copy, e.g.
+    `claude mcp add --transport http horin http://127.0.0.1:7387/mcp --header "Authorization: Bearer <token>"`,
+    plus a JSON snippet for clients configured by file;
+  - `Regenerate Token` (old token stops working at once);
+  - `Allow changes`: lets clients create, edit and delete events. It's on by default once the
+    server is enabled. When it's off, the server is **read-only** and write tools aren't listed
+    at all;
+  - `Calendars agents can see`: all calendars (default) or a chosen subset. This list is separate
+    from the calendars hidden in the sidebar, because hiding is a display preference, not a
+    privacy setting;
+  - a short **activity log** of the last 50 tool calls (time, client name, tool, short summary,
+    e.g. "created *Deep work* · Mon 09:00"), kept in memory only.
+- The server runs only while horin is running. That includes horin running as a menu-bar-only
+  app with no window open.
+
+### 11.2 Transport & security
+Same model as zora's MCP server:
+- Listens on **127.0.0.1 only**, port `7387` (configurable). It uses MCP's **Streamable HTTP**
+  transport (`POST /mcp`, plain JSON responses, no SSE stream).
+- Every request must carry `Authorization: Bearer <token>`. The token is 32 random bytes,
+  generated on first enable, stored in the **macOS Keychain** and compared in constant time.
+  Requests without a valid token get `401`.
+- Requests with a non-local `Origin` header are refused, so web pages can't reach the server.
+- Requests are size-limited (1 MB) and concurrency-limited (a few at a time).
+- **Event content is untrusted input.** Invitations can come from anyone, so titles, notes and
+  locations may contain text aimed at the model. Tool descriptions say so, and the server
+  never follows anything found in event content. Tool results return data, not instructions.
+- **Limits on changes:**
+  - Write tools only touch writable calendars the client is allowed to see.
+  - Deleting or changing an event that has **other guests** is refused with an explanatory
+    error. The user does that in horin.
+  - Every change goes through the same code paths as the UI. It shows up immediately in the
+    open window, gets a toast ("Deep work created by Claude Code"), and joins horin's undo stack
+    (`⌘Z`).
+
+### 11.3 Tools
+| Tool              | Kind  | Purpose                                                                 |
+|-------------------|-------|-------------------------------------------------------------------------|
+| `list_calendars`  | read  | accounts and their calendars: id, title, color, writable                 |
+| `list_events`     | read  | events in a range (`start`, `end`, optional `calendar_ids`); max 31 days per call |
+| `get_event`       | read  | full details: notes, attendees with status, recurrence, alarms, conference link |
+| `search_events`   | read  | text search over titles, locations and notes (default ±1 year)          |
+| `next_event`      | read  | the event the menu bar would show (7.2), with time until it starts / ends |
+| `find_free_time`  | read  | free slots of `duration` in a range, optionally within working hours (`09:00–18:00` default); busy = non-free, non-declined events in the given calendars |
+| `create_event`    | write | title, start, end / all-day, calendar (default calendar if omitted), location, notes, URL, alert, simple repeat |
+| `update_event`    | write | patch any of the create fields; `span` = `this` / `future` for recurring events |
+| `delete_event`    | write | `span` as above                                                          |
+| `open_in_horin`   | UI    | brings the window forward on a date or event (e.g. to show the user a proposal) |
+
+- Times are exchanged as **ISO 8601 with offset** (`2026-12-03T09:00:00+01:00`). All-day events
+  use plain dates. The server's `initialize` result tells the client the user's time zone and
+  the current local time, so relative requests ("tomorrow") resolve correctly.
+- Attendees can't be added (EventKit limit, see 2). `create_event` doesn't accept them, and
+  that tool's description says so.
+- Errors use MCP tool errors with a human-readable message (e.g. "Calendar *Holidays* is
+  read-only").
+
+## 12. App Updates, About, Changelog
+Same behavior as kayet (SPEC §4.5–4.7): a GitHub Releases check for `pwittchen/horin` ~10 s
+after launch and daily, `Check for Updates…`, an Update / Skip / Later dialog, Developer ID team
+verification before replacing the app, and What's New once after an update. About shows the
+logo, version, tagline "Time, on your terms." and links.
+
+## 13. Architecture
+
+```
+horin/
+├── core/                         # Rust, Tauri app crate (only Cargo workspace member)
+│   ├── src/
+│   │   ├── main.rs               # bootstrap, windows (main, menubar), activation policy
+│   │   ├── commands.rs           # #[tauri::command] handlers
+│   │   ├── eventkit/
+│   │   │   ├── mod.rs            # EventStore wrapper: access, fetch, save, remove, refresh
+│   │   │   ├── convert.rs        # EKEvent/EKCalendar/EKSource ⇄ model (NSDate, CGColor, rules)
+│   │   │   └── observer.rs       # EKEventStoreChanged, wake, time-zone notifications
+│   │   ├── model.rs              # Account, Calendar, Event, Attendee, Recurrence, Alarm (serde)
+│   │   ├── cache.rs              # range cache keyed by (calendar set, day range), invalidation
+│   │   ├── layout.rs             # overlap layout for time-grid blocks (pure, unit-tested)
+│   │   ├── search.rs             # event search over ±1 year
+│   │   ├── conference.rs         # meeting-link detection (pure, unit-tested)
+│   │   ├── menubar.rs            # tray item, attributed title, tick scheduler, popover placement
+│   │   ├── next_event.rs         # 7.2 selection + text formatting (pure, unit-tested)
+│   │   ├── mcp/
+│   │   │   ├── server.rs         # hyper on 127.0.0.1, auth, Origin check, start/stop on toggle
+│   │   │   ├── tools.rs          # tool schemas + handlers (reuse commands / eventkit paths)
+│   │   │   └── free_time.rs      # free-slot search (pure, unit-tested)
+│   │   ├── config.rs             # ~/.horin/config.toml
+│   │   ├── theme.rs              # theme files → tokens
+│   │   ├── update.rs, menu.rs
+│   ├── Info.plist                # NSCalendarsFullAccessUsageDescription
+│   ├── entitlements.plist        # personal-information.calendars
+│   └── tauri.conf.json
+├── ui/                           # vanilla TS, Vite → dist/
+│   ├── main.ts                   # main window entry
+│   ├── menubar.ts                # popover entry
+│   ├── api.ts                    # typed command bindings
+│   ├── views/{week,day,month}.ts, minimonth.ts, sidebar.ts
+│   ├── details.ts, create.ts, drag.ts, palette.ts, settings.ts, onboarding.ts
+│   ├── time.ts                   # formatting, locale, week math
+│   └── theme.css
+├── themes/                       # bundled theme files (shared format with kayet)
+└── SPEC.md, ARCH.md, CLAUDE.md
+```
+
+### Threading
+- EventKit calls run on a dedicated **calendar thread** that owns the `EKEventStore`. Commands
+  send requests to it over a channel and await the reply, so the UI thread never blocks on a
+  fetch. `NSNotificationCenter` observers are registered on the main thread and forward to
+  the calendar thread.
+- Overlap layout and search run in Rust. The frontend gets positioned blocks
+  (`{id, day, top_min, height_min, col, cols}`) and only renders them.
+
+### Tauri commands (frontend → Rust)
+| Command                          | Purpose                                                      |
+|----------------------------------|--------------------------------------------------------------|
+| `access_status()` / `request_access()` | permission state / prompt                              |
+| `list_accounts()`                | accounts with their calendars, colors, writability, visibility |
+| `set_calendar_visible(id, bool)` / `set_visible_only(ids)` | visibility (persisted)              |
+| `events_in_range(start, end, view)` | events + layout for visible calendars                      |
+| `event(id)`                      | full details (attendees, notes, rules)                        |
+| `create_event(draft)`            | returns the new id                                            |
+| `update_event(id, patch, span)`  | field / time changes                                          |
+| `delete_event(id, span)`         |                                                               |
+| `search_events(query, seq)`      | ±1 year search; `seq` lets stale results be dropped           |
+| `refresh()`                      | `refreshSourcesIfNecessary`                                  |
+| `open_in_calendar(id)`, `open_url(url)` |                                                       |
+| `get_config()` / `set_config(patch)` |                                                         |
+
+### Events (Rust → frontend)
+`calendar://changed` (debounced store change) · `calendar://access` (permission changed) ·
+`clock://minute` (aligned minute tick: now line, past dimming) · `config://changed` ·
+`theme://changed` · `menubar://open-event` (jump to event from popover).
+
+### Security & privacy
+- **No network access** except the update check to `api.github.com` / release downloads. The
+  CSP blocks everything else. The only listening socket is the optional MCP server, which
+  binds to 127.0.0.1 and requires the bearer token (see 11.2).
+- Event data stays in memory. Nothing from calendars is written to disk: no cache file, no
+  logs with titles.
+- Tauri capabilities expose only horin's own commands. There's no generic FS or shell access
+  from the webview, and `open_url` accepts only `http(s)`, `mailto`, `tel`, `maps` and known
+  meeting schemes.
+
+## 14. Performance Targets
+- Cold start to a painted week with events: **< 300 ms** on Apple Silicon (with ~2,000 events in
+  the fetched range).
+- Switching period / view: **< 16 ms** for a cached range, **< 80 ms** uncached.
+- Scrolling the time grid and dragging events at a steady **60 fps** (120 fps on ProMotion).
+  Blocks are absolutely positioned, there are no layout-triggering reads during drag, and only
+  the visible days are rendered.
+- Menu bar popover opens in **< 50 ms** (pre-created window).
+- Idle: **~0% CPU** (one wake per minute), **< 80 MB** memory for the main window,
+  **< 30 MB** when only the menu bar item is alive (main webview destroyed after 10 min hidden,
+  rebuilt on open; `[app] keep_window_alive = true` disables this).
+- Search over ±1 year: first results **< 100 ms**.
+
+## 15. Keyboard Shortcuts (summary)
+
+| Action                         | Shortcut                 |
+|--------------------------------|--------------------------|
+| New event                      | `C` / `⌘N`               |
+| Today                          | `T`                      |
+| Previous / next period         | `K` / `J`, `←` / `→`     |
+| Day / Week / Month view        | `D` / `W` / `M`          |
+| Go to date                     | `G`                      |
+| Command palette / search       | `⌘K`                     |
+| Toggle sidebar                 | `⌘\`                     |
+| Refresh                        | `⌘R`                     |
+| Zoom grid in / out / reset     | `⌘+` / `⌘-` / `⌘0`       |
+| Save event (in popover)        | `⌘Enter`                 |
+| Delete selected event          | `⌫`                      |
+| Join meeting (selected/next)   | `⌘J`                     |
+| Undo / redo                    | `⌘Z` / `⌘⇧Z`             |
+| Close panel / popover          | `Esc`                    |
+| Settings                       | `⌘,`                     |
+| Switch appearance              | `⌘⇧L`                    |
+| Hide window / quit             | `⌘W` / `⌘Q`              |
+| Toggle window (global)         | `⌃⌥⌘C`                   |
+
+Single-letter shortcuts are active only when no text field is focused.
+
+## 16. Acceptance Criteria (v1)
+1. On first launch horin asks for calendar access. Once it's granted, the Google account(s)
+   configured in System Settings → Internet Accounts appear with their calendars, and horin
+   never shows a login screen.
+2. Week view opens on the current week with the now line. Day and Month views work. Navigation
+   by buttons, keys and swipe works and is instant for adjacent periods.
+3. Calendars can be shown / hidden from the sidebar (including `⌥`-click solo). The choice
+   survives a restart and doesn't affect Calendar.app.
+4. An event created in horin (by drag, click or `C`) appears in Calendar.app and, after system
+   sync, in Google Calendar on the web. An event created on the web appears in horin without a
+   restart.
+5. Writable events can be moved, resized, edited and deleted. Recurring events ask for the
+   span. Read-only events can't be changed.
+6. The menu bar item works in all four styles, switchable live from Settings. Countdown text
+   follows 7.2. The popover lists the next event with a working `Join` button and the rest of
+   today. With `off`, no item is shown.
+7. Light and dark themes follow the system live, kayet theme files load, and no wrong-theme
+   flash appears at launch.
+8. Denied access and no-accounts states show clear guidance with buttons to the right System
+   Settings pane.
+9. The MCP server is off by default. Turned on in Settings, it starts right away, and Claude
+   Code connected with the copied command can list events, find free time and create an event
+   that appears in horin and Calendar.app. With `Allow changes` off, only read tools are
+   listed. Requests without the token get 401. Turning the switch off stops the server
+   immediately.
+10. Performance targets in 14 are met on an M1 MacBook Air.
+
+## 17. Future Ideas (post-v1)
+- Natural-language quick add ("Lunch with Ana tomorrow 1pm").
+- Own pre-meeting notifications with a `Join` action (Calendar.app's own alerts already exist,
+  so this would be off by default).
+- Agenda / list view and a multi-day (N days) view.
+- Reminders (`EKReminder`) in the sidebar.
+- Time zone converter popover, more than one secondary time zone.
+- Widgets (WidgetKit) and a Shortcuts / App Intents integration.
+- Drag `.ics` files onto the window to import.
+- MCP: stdio transport via a bundled `horin mcp` command, and MCP resources / prompts
+  (e.g. "today's agenda" as a resource).
