@@ -1,2 +1,2 @@
 # horin
-Time, on your terms - the minimalistic desktop calendar for macOS
+Time, on your terms. The minimalistic desktop calendar for macOS
