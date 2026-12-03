@@ -18,6 +18,13 @@ means generous whitespace, a soft neutral palette, 1px hairlines, crisp system t
 and restrained motion, and nothing on screen that doesn't need to be there. Light and dark
 themes get equal care.
 
+horin should look and feel like a sibling of those apps. That covers the same style, UI
+components and interaction patterns: window chrome, sidebar, command palette, settings sheet,
+dialogs, toasts, typography, spacing, colors and motion. The three projects live next to this
+repo (`../kayet`, `../nox`, `../zora`). Use them as the reference implementation: reuse their
+patterns, CSS tokens and components where possible instead of inventing new ones. Where this
+spec is silent on a UI detail, do what those apps do.
+
 ## 2. Goals & Non-Goals
 
 ### Goals
