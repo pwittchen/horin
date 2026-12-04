@@ -51,7 +51,7 @@ pub async fn search(app: &tauri::AppHandle, query: &str) -> Result<Vec<Place>, S
                                 unsafe { msg_send![&*item, placemark] };
                             let title: Option<Retained<NSString>> =
                                 unsafe { msg_send![&*placemark, title] };
-                            place(name, title.map(|s| s.to_string()).unwrap_or_default())
+                            place(&name, &title.map(|s| s.to_string()).unwrap_or_default())
                         })
                         .take(MAX_PLACES)
                         .collect())
@@ -91,7 +91,7 @@ pub async fn search(_app: &tauri::AppHandle, _query: &str) -> Result<Vec<Place>,
 
 /// A suggestion from a map item's name and address; an address result's name is just the start
 /// of its address, so it is dropped there.
-fn place(name: String, address: String) -> Option<Place> {
+fn place(name: &str, address: &str) -> Option<Place> {
     let name = name.trim().to_owned();
     let address = address.trim().to_owned();
     match (name.is_empty(), address.is_empty()) {
@@ -116,8 +116,8 @@ mod tests {
     fn drops_names_repeated_by_the_address() {
         assert_eq!(
             place(
-                "Marszałkowska 10".into(),
-                "Marszałkowska 10, 00-590 Warsaw, Poland".into()
+                "Marszałkowska 10",
+                "Marszałkowska 10, 00-590 Warsaw, Poland"
             ),
             Some(Place {
                 name: "Marszałkowska 10, 00-590 Warsaw, Poland".into(),
@@ -125,15 +125,12 @@ mod tests {
             })
         );
         assert_eq!(
-            place(
-                "Café Bristol".into(),
-                "Krakowskie Przedmieście 42, Warsaw".into()
-            ),
+            place("Café Bristol", "Krakowskie Przedmieście 42, Warsaw"),
             Some(Place {
                 name: "Café Bristol".into(),
                 address: "Krakowskie Przedmieście 42, Warsaw".into()
             })
         );
-        assert_eq!(place(" ".into(), String::new()), None);
+        assert_eq!(place(" ", ""), None);
     }
 }
