@@ -5,10 +5,12 @@
 
 mod actions;
 mod cache;
+mod cli;
 mod clock;
 mod commands;
 mod conference;
 mod config;
+mod control;
 mod eventkit;
 mod layout;
 mod mcp;
@@ -33,9 +35,18 @@ use state::{AppState, lock};
 
 #[allow(clippy::too_many_lines)]
 fn main() {
-    // `horin mcp`: the stdio bridge MCP clients launch; no app, no windows.
-    if std::env::args().nth(1).as_deref() == Some("mcp") {
-        std::process::exit(mcp::bridge::run());
+    // `horin <command>`: the command line (SPEC.md §11.4), `horin mcp` included; no app, no
+    // windows.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if cli::wanted(&args) {
+        std::process::exit(cli::main(&args));
+    }
+    // Started by `horin <command>`: no window, just the menu bar item and the socket. The
+    // variable goes, so a restart after an update shows the window again.
+    let background = std::env::var_os(control::BACKGROUND_ENV).is_some();
+    if background {
+        // SAFETY: no other thread runs yet.
+        unsafe { std::env::remove_var(control::BACKGROUND_ENV) };
     }
     let config = config::load_from(&config::config_path());
 
@@ -48,7 +59,7 @@ fn main() {
         .manage(AppState::new(config))
         .menu(menu::build)
         .on_menu_event(|app, event| on_menu_event(app, &event))
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             let state = app.state::<AppState>();
             state.save_config();
@@ -62,7 +73,9 @@ fn main() {
             if let Some(window) = app.get_webview_window(windows::MAIN) {
                 windows::restore_geometry(&window, &handle);
                 windows::set_window_opaque(&window, false);
-                window.show()?;
+                if !background {
+                    window.show()?;
+                }
                 let fallback = window.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(3));
@@ -72,6 +85,7 @@ fn main() {
                 });
             }
 
+            control::serve(&handle);
             menubar::create_popover(&handle);
             menubar::refresh(&handle);
             menubar::start_ticks(&handle);
@@ -143,6 +157,7 @@ fn main() {
             commands::get_changelog,
             commands::mark_changelog_seen,
             commands::restart_app,
+            control::install_cli,
         ])
         .build(tauri::generate_context!())
         .expect("error while building horin")
@@ -152,6 +167,7 @@ fn main() {
                 let state = app.state::<AppState>();
                 state.save_config();
                 state.mcp.stop();
+                control::stop();
             }
             _ => {}
         });

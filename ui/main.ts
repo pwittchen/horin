@@ -711,6 +711,7 @@ function commandItems(): PaletteItem[] {
     ["whats-new", "What's New"],
     ["about", "About horin"],
     ["check-updates", "Check for Updates…"],
+    ["install-cli", "Install Command Line Tool…"],
   ];
   const out: PaletteItem[] = items.map(([id, label, shortcut]) => ({ id: `cmd:${id}`, label, shortcut }));
   for (const a of state.accounts) {
@@ -974,6 +975,9 @@ function command(id: string): void {
       break;
     case "check-updates":
       void checkForUpdates();
+      break;
+    case "install-cli":
+      void api.installCli().then(toast, (e) => toast(message(e)));
       break;
     case "website":
       void api.openUrl("https://github.com/pwittchen/horin");

@@ -284,6 +284,7 @@ export const api = {
   mcpActivity: () => invoke<Activity[]>("mcp_activity"),
   mcpClientConfig: (kind: McpClientKind) => invoke<string>("mcp_client_config", { kind }),
   checkForUpdates: () => invoke<void>("check_for_updates"),
+  installCli: () => invoke<string>("install_cli"),
   answerUpdate: (answer: string) => invoke<void>("answer_update", { answer }),
   getChangelog: () => invoke<ChangelogEntry[]>("get_changelog"),
   markChangelogSeen: (version: string) => invoke<void>("mark_changelog_seen", { version }),

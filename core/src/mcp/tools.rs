@@ -12,6 +12,14 @@ use crate::clock::{self, DAY, MINUTE};
 use crate::model::{Draft, Event, Patch, Repeat, Span};
 use crate::state::{Activity, AppState, MainRequest, lock};
 
+/// Who runs a tool: an MCP client, limited by Settings → MCP, or the user through the `horin`
+/// command, who may do what the UI does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Caller {
+    Agent,
+    User,
+}
+
 /// Tools that change calendars: hidden and refused when `Allow changes` is off.
 const WRITE_TOOLS: [&str; 3] = ["create_event", "update_event", "delete_event"];
 
@@ -196,10 +204,17 @@ fn is_date(s: &str) -> bool {
     clock::parse_date(s).is_some()
 }
 
-/// The calendars an agent may see (`[mcp] calendars`, empty = all), intersected with the
-/// requested ones.
-fn allowed(app: &AppHandle, requested: Option<&Vec<String>>) -> Option<HashSet<String>> {
-    let shared: Vec<String> = lock(&app.state::<AppState>().config).mcp.calendars.clone();
+/// The calendars a caller may see, intersected with the requested ones (`None` = all). Agents
+/// see `[mcp] calendars` (empty = all); the user sees every calendar.
+fn allowed(
+    app: &AppHandle,
+    caller: Caller,
+    requested: Option<&Vec<String>>,
+) -> Option<HashSet<String>> {
+    let shared: Vec<String> = match caller {
+        Caller::Agent => lock(&app.state::<AppState>().config).mcp.calendars.clone(),
+        Caller::User => vec![],
+    };
     match (shared.is_empty(), requested.filter(|r| !r.is_empty())) {
         (true, None) => None,
         (true, Some(r)) => Some(r.iter().cloned().collect()),
@@ -208,8 +223,24 @@ fn allowed(app: &AppHandle, requested: Option<&Vec<String>>) -> Option<HashSet<S
     }
 }
 
-fn visible_to_agent(app: &AppHandle, e: &Event) -> bool {
-    allowed(app, None).is_none_or(|a| a.contains(&e.calendar_id))
+fn visible_to(app: &AppHandle, caller: Caller, e: &Event) -> bool {
+    allowed(app, caller, None).is_none_or(|a| a.contains(&e.calendar_id))
+}
+
+/// Events in `[start, end)` of the calendars the caller asked for. Without a choice, agents get
+/// every calendar shared with them and the user the calendars shown in the sidebar.
+async fn scoped_events(
+    app: &AppHandle,
+    caller: Caller,
+    start: i64,
+    end: i64,
+    requested: Option<&Vec<String>>,
+) -> Result<Vec<Event>, String> {
+    let chosen = requested.is_some_and(|r| !r.is_empty());
+    if caller == Caller::User && !chosen {
+        return actions::visible_events(app, start, end).await;
+    }
+    actions::events(app, start, end, allowed(app, caller, requested)).await
 }
 
 /// An event as agents see it.
@@ -271,7 +302,10 @@ fn event_json(e: &Event, full: bool) -> Value {
     v
 }
 
-fn log(app: &AppHandle, tool: &str, summary: String) {
+fn log(app: &AppHandle, caller: Caller, tool: &str, summary: String) {
+    if caller == Caller::User {
+        return;
+    }
     app.state::<AppState>().log_activity(
         app,
         Activity {
@@ -297,11 +331,17 @@ pub async fn call(app: &AppHandle, name: &str, a: Value) -> Result<Value, String
             "Changes are turned off in horin's Settings → MCP; only reading is allowed.".into(),
         );
     }
-    let result = run(app, name, a).await;
+    let result = run(app, Caller::Agent, name, a).await;
     if let Err(e) = &result {
-        log(app, name, format!("failed: {e}"));
+        log(app, Caller::Agent, name, format!("failed: {e}"));
     }
     result
+}
+
+/// A tool run by the user through the `horin` command (see `crate::control`): every calendar,
+/// changes always allowed, nothing in the MCP activity log.
+pub async fn call_as_user(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
+    run(app, Caller::User, name, a).await
 }
 
 #[derive(Deserialize)]
@@ -425,30 +465,37 @@ fn repeat(freq: Option<&str>, until: Option<&str>, start: i64) -> Result<Option<
     }))
 }
 
-fn check_writable_target(app: &AppHandle, calendar_id: Option<&str>) -> Result<(), String> {
+fn check_writable_target(
+    app: &AppHandle,
+    caller: Caller,
+    calendar_id: Option<&str>,
+) -> Result<(), String> {
     let Some(id) = calendar_id else { return Ok(()) };
-    if allowed(app, None).is_some_and(|a| !a.contains(id)) {
+    if allowed(app, caller, None).is_some_and(|a| !a.contains(id)) {
         return Err("That calendar isn't shared with MCP clients (Settings → MCP).".into());
     }
     Ok(())
 }
 
-async fn existing(app: &AppHandle, id: &str) -> Result<Event, String> {
+async fn existing(app: &AppHandle, caller: Caller, id: &str) -> Result<Event, String> {
     let e = actions::event(app, id)
         .await?
         .ok_or_else(|| "No event with that id.".to_owned())?;
-    if !visible_to_agent(app, &e) {
+    if !visible_to(app, caller, &e) {
         return Err("No event with that id.".into());
     }
     Ok(e)
 }
 
 #[allow(clippy::too_many_lines)]
-async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
-    let by = By::Client(super::server::client_name());
+async fn run(app: &AppHandle, caller: Caller, name: &str, a: Value) -> Result<Value, String> {
+    let by = match caller {
+        Caller::Agent => By::Client(super::server::client_name()),
+        Caller::User => By::User,
+    };
     match name {
         "list_calendars" => {
-            let allowed = allowed(app, None);
+            let allowed = allowed(app, caller, None);
             let accounts = actions::accounts(app).await?;
             let list: Vec<Value> = accounts
                 .into_iter()
@@ -457,12 +504,18 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
                         .calendars
                         .iter()
                         .filter(|c| allowed.as_ref().is_none_or(|a| a.contains(&c.id)))
-                        .map(|c| json!({"id": c.id, "title": c.title, "color": c.color, "writable": c.writable}))
+                        .map(|c| {
+                            let mut v = json!({"id": c.id, "title": c.title, "color": c.color, "writable": c.writable});
+                            if caller == Caller::User {
+                                v["visible"] = json!(c.visible);
+                            }
+                            v
+                        })
                         .collect();
                     (!calendars.is_empty()).then(|| json!({"account": acc.title, "calendars": calendars}))
                 })
                 .collect();
-            log(app, name, format!("{} accounts", list.len()));
+            log(app, caller, name, format!("{} accounts", list.len()));
             Ok(json!({"accounts": list}))
         }
         "list_events" => {
@@ -471,50 +524,43 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
             if end <= start {
                 return Err("The end must be after the start.".into());
             }
-            if end - start > 31 * DAY + 2 * 60 * MINUTE {
-                return Err("At most 31 days per call.".into());
+            let max_days = if caller == Caller::User { 366 } else { 31 };
+            if end - start > max_days * DAY + 2 * 60 * MINUTE {
+                return Err(format!("At most {max_days} days per call."));
             }
-            let events =
-                actions::events(app, start, end, allowed(app, a.calendar_ids.as_ref())).await?;
-            log(app, name, format!("{} events", events.len()));
+            let events = scoped_events(app, caller, start, end, a.calendar_ids.as_ref()).await?;
+            log(app, caller, name, format!("{} events", events.len()));
             Ok(json!({"events": events.iter().map(|e| event_json(e, false)).collect::<Vec<_>>()}))
         }
         "get_event" => {
             let a: IdArgs = args(a)?;
-            let e = existing(app, &a.id).await?;
-            log(app, name, e.title.chars().take(40).collect());
+            let e = existing(app, caller, &a.id).await?;
+            log(app, caller, name, e.title.chars().take(40).collect());
             Ok(event_json(&e, true))
         }
         "search_events" => {
             let a: SearchArgs = args(a)?;
-            let allowed = allowed(app, a.calendar_ids.as_ref());
-            let events = match (a.start.as_deref(), a.end.as_deref()) {
-                (None, None) => {
-                    let all = allowed.unwrap_or_else(|| {
-                        // Search every calendar shared with agents, not just the visible ones.
-                        HashSet::new()
-                    });
-                    let all = if all.is_empty() { None } else { Some(all) };
-                    let now = clock::now_ms();
-                    let events =
-                        actions::events(app, now - 365 * DAY, now + 366 * DAY, all).await?;
-                    crate::search::search(&events, &a.query, now)
-                }
-                (s, e) => {
-                    let now = clock::now_ms();
-                    let start = s
-                        .map(|s| time(s, "start"))
-                        .transpose()?
-                        .unwrap_or(now - 365 * DAY);
-                    let end = e
-                        .map(|e| time(e, "end"))
-                        .transpose()?
-                        .unwrap_or(now + 366 * DAY);
-                    let events = actions::events(app, start, end, allowed).await?;
-                    crate::search::search(&events, &a.query, now)
-                }
-            };
-            log(app, name, format!("“{}” · {} found", a.query, events.len()));
+            let now = clock::now_ms();
+            let start = a
+                .start
+                .as_deref()
+                .map(|s| time(s, "start"))
+                .transpose()?
+                .unwrap_or(now - 365 * DAY);
+            let end = a
+                .end
+                .as_deref()
+                .map(|e| time(e, "end"))
+                .transpose()?
+                .unwrap_or(now + 366 * DAY);
+            let events = scoped_events(app, caller, start, end, a.calendar_ids.as_ref()).await?;
+            let events = crate::search::search(&events, &a.query, now);
+            log(
+                app,
+                caller,
+                name,
+                format!("“{}” · {} found", a.query, events.len()),
+            );
             Ok(json!({"events": events.iter().map(|e| event_json(e, false)).collect::<Vec<_>>()}))
         }
         "next_event" => {
@@ -522,12 +568,13 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
             let next = crate::menubar::current();
             log(
                 app,
+                caller,
                 name,
                 next.as_ref()
                     .map_or("none".into(), |n| n.event.title.clone()),
             );
             Ok(match next {
-                Some(n) if visible_to_agent(app, &n.event) => json!({
+                Some(n) if visible_to(app, caller, &n.event) => json!({
                     "event": event_json(&n.event, false),
                     "phase": n.phase,
                     "relative": n.relative,
@@ -544,15 +591,14 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
             let duration = a.duration_minutes.max(5) * MINUTE;
             let hours = a.working_hours.as_deref().unwrap_or("09:00-18:00");
             let windows = windows(start, end, hours, a.include_weekends)?;
-            let events =
-                actions::events(app, start, end, allowed(app, a.calendar_ids.as_ref())).await?;
+            let events = scoped_events(app, caller, start, end, a.calendar_ids.as_ref()).await?;
             let busy: Vec<(i64, i64)> = events
                 .iter()
                 .filter(|e| !e.free() && !e.cancelled() && !e.declined() && !e.all_day)
                 .map(|e| (e.start, e.end))
                 .collect();
             let slots = super::free_time::free_slots(&windows, busy, duration);
-            log(app, name, format!("{} slots", slots.len()));
+            log(app, caller, name, format!("{} slots", slots.len()));
             Ok(
                 json!({"free": slots.iter().map(|(s, e)| json!({"start": clock::iso_local(*s), "end": clock::iso_local(*e), "minutes": (e - s) / MINUTE})).collect::<Vec<_>>()}),
             )
@@ -562,7 +608,7 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
             let title = a.title.clone().unwrap_or_default();
             let start = a.start.as_deref().ok_or("`start` is required.")?;
             let (s, e, all_day) = times(start, a.end.as_deref(), a.all_day)?;
-            check_writable_target(app, a.calendar_id.as_deref())?;
+            check_writable_target(app, caller, a.calendar_id.as_deref())?;
             let draft = Draft {
                 title: title.clone(),
                 start: s,
@@ -582,6 +628,7 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
             let created = actions::create(app, draft, &by).await?;
             log(
                 app,
+                caller,
                 name,
                 format!("created {} · {}", created.title, short_time(created.start)),
             );
@@ -590,8 +637,8 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
         "update_event" => {
             let a: EventArgs = args(a)?;
             let id = a.id.clone().ok_or("`id` is required.")?;
-            let current = existing(app, &id).await?;
-            check_writable_target(app, a.calendar_id.as_deref())?;
+            let current = existing(app, caller, &id).await?;
+            check_writable_target(app, caller, a.calendar_id.as_deref())?;
             let mut patch = Patch {
                 title: a.title,
                 calendar_id: a.calendar_id,
@@ -621,6 +668,7 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
             let updated = actions::update(app, &id, patch, a.span.unwrap_or_default(), &by).await?;
             log(
                 app,
+                caller,
                 name,
                 format!("updated {} · {}", updated.title, short_time(updated.start)),
             );
@@ -628,10 +676,11 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
         }
         "delete_event" => {
             let a: IdArgs = args(a)?;
-            existing(app, &a.id).await?;
+            existing(app, caller, &a.id).await?;
             let removed = actions::delete(app, &a.id, a.span.unwrap_or_default(), &by).await?;
             log(
                 app,
+                caller,
                 name,
                 format!("deleted {} · {}", removed.title, short_time(removed.start)),
             );
@@ -641,7 +690,7 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
             let a: OpenArgs = args(a)?;
             let request = match (a.event_id, a.date) {
                 (Some(id), _) => {
-                    existing(app, &id).await?;
+                    existing(app, caller, &id).await?;
                     MainRequest::Event { id }
                 }
                 (None, Some(date)) => {
@@ -657,7 +706,7 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
             let handle = app.clone();
             let _ =
                 app.run_on_main_thread(move || crate::windows::open_main(&handle, Some(request)));
-            log(app, name, "opened horin".into());
+            log(app, caller, name, "opened horin".into());
             Ok(json!({"opened": true}))
         }
         _ => Err(format!("Unknown tool: {name}")),

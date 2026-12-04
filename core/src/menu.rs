@@ -69,6 +69,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         &[
             &item(app, "about", "About horin", None)?,
             &item(app, "check-updates", "Check for Updates…", None)?,
+            &item(app, "install-cli", "Install Command Line Tool…", None)?,
             &sep()?,
             &item(app, "settings", "Settings…", Some("CmdOrCtrl+,"))?,
             &sep()?,

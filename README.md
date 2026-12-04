@@ -45,6 +45,7 @@ to install it. `Check for Updates…` in the app menu checks right away. If you 
 - World clocks and an optional secondary time zone column
 - An optional local MCP server, so AI agents can read your calendars, find free time and create
   events
+- A `horin` command for the terminal: agenda, search, free time, create / edit / delete events
 - `~/.horin/config.toml`, applied live; a Settings window over the same file
 - 17 bundled themes, light and dark modes following the system
 
@@ -92,3 +93,22 @@ the last 5 minutes. Tools:
 `create_event`, `update_event`, `delete_event` and `open_in_horin`. Turn off `Allow changes` to
 make it read-only. Changes made by an agent show up in the window right away and can be undone
 with `⌘Z`.
+
+## Command line
+
+The app binary doubles as the `horin` command. The Homebrew cask links it; with the DMG, use
+**horin → Install Command Line Tool…** (links `/usr/local/bin/horin`).
+
+```sh
+horin today                                         # today's agenda
+horin week                                          # the next 7 days
+horin next                                          # what the menu bar shows
+horin free 1h --days 3                              # free slots of an hour
+horin add "Deep work" tomorrow 9:00-11:00 -c Work   # create an event
+horin edit Standup --start 9:30                     # move the next "Standup"
+horin search dentist --json                         # machine-readable output
+```
+
+The command asks the running app to do the work over a local socket (starting it in the
+background when needed), because macOS gives Calendar access to horin, not to your terminal.
+See [docs/cli.md](docs/cli.md) for every command.

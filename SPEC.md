@@ -700,6 +700,32 @@ Same model as zora's MCP server:
 - Errors use MCP tool errors with a human-readable message (e.g. "Calendar *Holidays* is
   read-only").
 
+### 11.4 Command line
+The app binary doubles as the **`horin` command** (the full reference is
+[docs/cli.md](docs/cli.md)). The Homebrew cask links it (`binary`); with the DMG,
+`horin → Install Command Line Tool…` (menu and palette) links `/usr/local/bin/horin` to the
+running app's binary, asking for an administrator password when the folder isn't writable.
+- **App or CLI:** any argument means the CLI, except the ones macOS passes to apps (`-psn_…`,
+  `-NS…`, `-Apple…`). Without arguments, the binary is the CLI (prints help) when started
+  through a link or `$PATH`, the app when started by its own path (Finder, `open`, `tauri dev`).
+- **Through the app:** Calendar access belongs to horin, not to the terminal, so the command
+  never touches EventKit. It sends one JSON request (`{"tool", "args"}`) per connection to the
+  app's **control socket** `~/.horin/app.sock` (mode 0600) and gets one JSON line back
+  (`{"ok": …}` / `{"error": …}`). The app runs the request as one of the MCP tools (§11.3) **as
+  the user**: every calendar, changes always allowed (`Allow changes` and `Calendars agents can
+  see` don't apply), events with guests can be changed, nothing in the MCP activity log and no
+  toast. Changes join the undo stack. Without a calendar choice, reading commands use the
+  calendars visible in the sidebar (and `show_declined`).
+- When nothing listens on the socket, the command starts horin with `open -g` and
+  `HORIN_BACKGROUND=1`: the app starts without showing its window (menu bar item and socket
+  only) and the command retries for up to 20 s. A request that reached the app is never sent
+  twice. Before Calendar access is granted, requests fail with a message to open horin.
+- Commands: `today`, `tomorrow`, `week`, `agenda`, `next`, `search`, `show`, `free`,
+  `calendars`, `add`, `edit`, `delete`, `open`, `mcp`, `help`, `version`; `--json` prints the
+  tool's JSON. Days and times are read in local time (`tomorrow 9:30`, `fri 14:00-15:30`,
+  `mon - wed`, `+3`); an event is named by its id or its title (the next event with that title).
+- Exit codes: `0` done, `1` failure (message on stderr), `2` wrong usage.
+
 ## 12. App Updates, About, Changelog
 Same behavior as kayet (SPEC §4.5–4.7): a GitHub Releases check for `pwittchen/horin` ~10 s
 after launch and daily, `Check for Updates…`, an Update / Skip / Later dialog, Developer ID team
@@ -730,6 +756,8 @@ horin/
 │   │   │   ├── server.rs         # hyper on 127.0.0.1, auth, Origin check, start/stop on toggle
 │   │   │   ├── tools.rs          # tool schemas + handlers (reuse commands / eventkit paths)
 │   │   │   └── free_time.rs      # free-slot search (pure, unit-tested)
+│   │   ├── cli.rs                # `horin <command>`: arguments, dates, output (11.4)
+│   │   ├── control.rs            # control socket for the CLI, Install Command Line Tool
 │   │   ├── config.rs             # ~/.horin/config.toml
 │   │   ├── theme.rs              # theme files → tokens
 │   │   ├── update.rs, menu.rs
@@ -780,8 +808,9 @@ horin/
 
 ### Security & privacy
 - **No network access** except the update check to `api.github.com` / release downloads. The
-  CSP blocks everything else. The only listening socket is the optional MCP server, which
-  binds to 127.0.0.1 and requires the bearer token (see 11.2).
+  CSP blocks everything else. The only network socket is the optional MCP server, which
+  binds to 127.0.0.1 and requires the bearer token (see 11.2). The CLI's control socket is a
+  Unix socket in `~/.horin/`, readable and writable only by the user (see 11.4).
 - Event data stays in memory. Nothing from calendars is written to disk: no cache file, no
   logs with titles.
 - Tauri capabilities expose only horin's own commands. There's no generic FS or shell access
