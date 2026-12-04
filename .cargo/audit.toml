@@ -1,1 +1,7 @@
+# cargo audit configuration (CI runs `cargo audit --deny warnings`).
 
+[advisories]
+ignore = [
+    "RUSTSEC-2026-0543", # chrono unmaintained: no vulnerability; a direct dependency for now
+    "RUSTSEC-2026-0555", # chrono-tz unmaintained: no vulnerability; a direct dependency for now
+]

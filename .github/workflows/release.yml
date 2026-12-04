@@ -1,0 +1,232 @@
+name: Release
+
+# Pushing a `vX.Y.Z` tag bumps the version on master (if needed), builds horin for Apple Silicon
+# and Intel, signs both with the Developer ID, notarizes them with notarytool and publishes a
+# .dmg per architecture (horin-macos-aarch64.dmg, horin-macos-x86_64.dmg) to GitHub Releases,
+# the names core/src/update.rs looks for, then has pwittchen/homebrew-tap update its horin cask.
+# Regular pushes (ci.yml) stay unsigned.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version-bump:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Bump version to the tag if needed
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag $GITHUB_REF_NAME is not in the vX.Y.Z format"
+            exit 1
+          fi
+          current=$(sed -n 's/^version = "\(.*\)"$/\1/p' core/Cargo.toml | head -n 1)
+          echo "current version: $current, tag version: $version"
+          export VERSION="$version"
+          # core/Cargo.toml: the first `version =` line is the [package] one.
+          perl -0pi -e 's/^version = "[^"]*"/version = "$ENV{VERSION}"/m' core/Cargo.toml
+          perl -0pi -e 's/(\nname = "horin"\nversion = ")[^"]*/$1$ENV{VERSION}/' Cargo.lock
+          # Tauri reads its own `version` (Info.plist CFBundleShortVersionString) from tauri.conf.json.
+          perl -0pi -e 's/^(  "version": ")[^"]*/$1$ENV{VERSION}/m' core/tauri.conf.json package.json
+          perl -0pi -e 's/("name": "horin",\s*"version": ")[^"]*/$1$ENV{VERSION}/g' package-lock.json
+          if git diff --quiet; then
+            echo "version is already $version"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add core/Cargo.toml Cargo.lock core/tauri.conf.json package.json package-lock.json
+          git commit -m "bump version to $version"
+          git push origin HEAD:master
+
+  build:
+    needs: version-bump
+    # The Intel app is cross-compiled on the Apple Silicon runner. macOS 26 for Xcode 26's
+    # actool (Icon Composer icon) and the macOS 26 SDK (title bar / traffic light layout).
+    runs-on: macos-26
+    # A normal build takes a few minutes; cap it so a stuck Apple notary queue can't burn minutes.
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        arch: [aarch64, x86_64]
+    env:
+      TARGET: ${{ matrix.arch }}-apple-darwin
+      APP: target/${{ matrix.arch }}-apple-darwin/release/bundle/macos/horin.app
+      DMG: horin-macos-${{ matrix.arch }}.dmg
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # master carries the version bump committed by the previous job
+          ref: master
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # rust-toolchain.toml lists both targets.
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.arch }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      # beforeBuildCommand compiles the icon and builds the frontend into dist/ first.
+      - name: Build app
+        run: npx tauri build --target "$TARGET" --bundles app
+
+      - name: Import Developer ID certificate
+        # Imports the base64-encoded .p12 into a one-shot keychain; removed in the last step.
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          CERT_PATH="$RUNNER_TEMP/devid.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+          echo -n "$MACOS_CERTIFICATE" | base64 --decode -o "$CERT_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | sed 's/[" ]//g')
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+
+      - name: Sign app
+        # Hardened runtime + secure timestamp are required for notarization.
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          codesign --force --deep --options runtime --timestamp \
+            --entitlements core/entitlements.plist \
+            --sign "$APPLE_SIGNING_IDENTITY" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Notarize and staple app
+        # notarytool accepts zip / dmg / pkg, so the .app is submitted as a zip. Stapling the
+        # ticket lets Gatekeeper accept the app offline once it is copied out of the .dmg.
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          zip="$RUNNER_TEMP/horin-notarize.zip"
+          ditto -c -k --keepParent "$APP" "$zip"
+          xcrun notarytool submit "$zip" \
+            --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" \
+            --wait --timeout 15m
+          xcrun stapler staple "$APP"
+          xcrun stapler validate "$APP"
+
+      - name: Package dmg
+        # Built with hdiutil (not Tauri's dmg bundler) so it contains the signed, stapled app.
+        # The .dmg itself is only signed, not notarized: Gatekeeper checks the notarized app inside.
+        run: |
+          staging=$(mktemp -d)
+          cp -R "$APP" "$staging/"
+          ln -s /Applications "$staging/Applications"
+          # hdiutil occasionally fails with "Resource busy" on GitHub runners, so retry.
+          for attempt in 1 2 3; do
+            hdiutil detach /Volumes/horin -force 2>/dev/null || true
+            if hdiutil create -volname horin -srcfolder "$staging" -ov -format UDZO "$DMG"; then
+              exit 0
+            fi
+            echo "::warning::hdiutil create failed (attempt $attempt), retrying in 5s"
+            sleep 5
+          done
+          exit 1
+
+      - name: Sign dmg
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$DMG"
+          codesign --verify --verbose=2 "$DMG"
+
+      - name: Clean up keychain
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
+          rm -f "$RUNNER_TEMP/devid.p12"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.DMG }}
+          path: ${{ env.DMG }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: horin-macos-*.dmg
+          merge-multiple: true
+
+      - name: Generate changelog
+        id: changelog
+        run: |
+          previous_tag=$(git tag --list 'v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n 1)
+          range="$GITHUB_REF_NAME"
+          if [ -n "$previous_tag" ]; then
+            range="$previous_tag..$GITHUB_REF_NAME"
+          fi
+          log=$(git log --pretty=format:'- %s (%h)' "$range" | grep -v '^- bump version to ' || true)
+          {
+            echo 'body<<EOF'
+            echo "$log"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: ${{ github.ref_name }}
+          body: ${{ steps.changelog.outputs.body }}
+          files: |
+            horin-macos-aarch64.dmg
+            horin-macos-x86_64.dmg
+          fail_on_unmatched_files: true
+
+  update-homebrew-cask:
+    # Runs after both .dmg assets are published: the tap takes the cask's checksums from them.
+    # GITHUB_TOKEN can't start a workflow in another repository, hence the personal token.
+    needs: release
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the tap's Update formulae workflow
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          gh workflow run update-formulae.yml -R pwittchen/homebrew-tap \
+            -f formula=horin -f version="${GITHUB_REF_NAME#v}"

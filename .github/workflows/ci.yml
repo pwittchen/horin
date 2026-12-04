@@ -1,0 +1,120 @@
+name: CI
+
+# Checks every push to master and every pull request. Commits that touch only Markdown files
+# (README.md, SPEC.md, ...) don't run it. Release builds (signed, notarized) are release.yml.
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+  pull_request:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Fails on any known vulnerability in npm or Cargo dependencies. cargo audit also denies
+  # warnings (unmaintained / unsound / yanked crates); exceptions live in .cargo/audit.toml.
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Audit npm dependencies
+        run: |
+          set -o pipefail
+          status=0
+          npm audit 2>&1 | tee npm-audit.txt || status=$?
+          { echo '### npm audit'; echo '```'; cat npm-audit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Audit Cargo dependencies
+        run: |
+          set -o pipefail
+          status=0
+          cargo audit --deny warnings --color never 2>&1 | tee cargo-audit.txt || status=$?
+          { echo '### Cargo audit'; echo '```'; cat cargo-audit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  build:
+    needs: audit
+    # Apple Silicon and Intel: checks run natively on the Apple Silicon runner, the Intel app is
+    # cross-compiled there too. macOS 26 for Xcode 26's actool, which compiles the Icon Composer
+    # icon (scripts/icon.sh) when the app is bundled.
+    runs-on: macos-26
+    strategy:
+      matrix:
+        arch: [aarch64, x86_64]
+    env:
+      TARGET: ${{ matrix.arch }}-apple-darwin
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # Installs the toolchain and targets pinned in rust-toolchain.toml, so CI lints match local ones.
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arch }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      # Type-checks the frontend and builds dist/, which the Rust crate embeds at compile time.
+      - name: Build frontend
+        run: npm run build
+
+      - name: Frontend tests
+        if: matrix.arch == 'aarch64'
+        run: npm test
+
+      - name: Check formatting
+        if: matrix.arch == 'aarch64'
+        run: cargo fmt --check
+
+      - name: Lint
+        if: matrix.arch == 'aarch64'
+        run: cargo lint
+
+      - name: Rust tests
+        if: matrix.arch == 'aarch64'
+        run: cargo test --locked --workspace
+
+      - name: Bundle app
+        run: npx tauri build --target "$TARGET" --bundles app
+
+      - name: Package app
+        run: |
+          cd "target/$TARGET/release/bundle/macos"
+          ditto -c -k --keepParent horin.app "$GITHUB_WORKSPACE/horin-macos-${{ matrix.arch }}.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: horin-macos-${{ matrix.arch }}
+          path: horin-macos-${{ matrix.arch }}.zip
+          if-no-files-found: error
