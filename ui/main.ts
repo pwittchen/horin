@@ -1193,7 +1193,10 @@ function showOnboarding(access: Access, hasCalendars: boolean, blocked = false):
   }
   primary.type = "button";
   buttons.style.justifyContent = "center";
-  buttons.append(again, primary);
+  // Re-checking only helps once granting access has failed; elsewhere window focus covers it.
+  const accessFailed = blocked || (access !== "not-determined" && access !== "granted");
+  if (accessFailed) buttons.append(again);
+  buttons.append(primary);
   box.append(logo, el("h1", "", title), el("p", "", text), buttons);
   els.onboarding.replaceChildren(box);
   els.onboarding.hidden = false;
