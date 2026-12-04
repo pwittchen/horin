@@ -1218,6 +1218,7 @@ function showOnboarding(access: Access, hasCalendars: boolean, blocked = false):
   const logo = el("img");
   logo.src = "/logo.png";
   logo.alt = "";
+  logo.draggable = false;
   const buttons = el("div", "form-buttons");
   const again = el("button", "btn", "Check Again");
   again.type = "button";
@@ -1266,6 +1267,8 @@ function showOnboarding(access: Access, hasCalendars: boolean, blocked = false):
   if (accessFailed) buttons.append(again);
   buttons.append(primary);
   box.append(logo, el("h1", "", title), el("p", "", text), buttons);
+  // The screen covers the titlebar: let everything but the buttons move the window.
+  for (const n of [box, ...box.children]) if (n !== primary && n !== again) n.setAttribute("data-tauri-drag-region", "");
   els.onboarding.replaceChildren(box);
   els.onboarding.hidden = false;
   void api.setCalendarMenu(false).catch(() => {});
