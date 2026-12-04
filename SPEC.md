@@ -229,8 +229,10 @@ The layout follows Notion Calendar. Three regions, left to right:
   `"San Francisco=America/Los_Angeles"` and shown by that name), `↑ ↓` pick, `↵`
   adds, `Esc` cancels. Each row shows the city, a sun or moon (day is 06:00–17:59 there),
   its difference from local time ("+8h", "−5h 30m", "Same time") with "Tomorrow"/"Yesterday" when its date differs, and its current
-  time in the user's time format, updated each minute. Hovering a row shows `×` to remove it;
-  right-click offers `Move Up`, `Move Down`, `Remove`. With no clocks, only the heading shows,
+  time in the user's time format, updated each minute. Rows are sorted on their own: clocks at
+  local time ("Same time") on top, then the rest from earliest to latest (most behind to most
+  ahead), ties by city name. Hovering a row shows `×` to remove it;
+  right-click offers `Remove`. With no clocks, only the heading shows,
   and its `+` appears on hover.
 - Sidebar width: 200–320px, drag the hairline to resize. Default 232px.
 

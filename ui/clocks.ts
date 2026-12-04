@@ -163,6 +163,19 @@ export function dayHint(ms: number, zone: string): string {
   return diff > 0 ? "Tomorrow" : diff < 0 ? "Yesterday" : "";
 }
 
+/** Entries in display order at `ms`: those at local time first, then the rest from earliest
+ *  (most behind) to latest (most ahead); ties by city name. */
+export function sortClocks(entries: string[], ms: number): string[] {
+  const keyed = entries.map((entry) => {
+    const offset = offsetFromLocal(ms, entry);
+    return { entry, offset, local: offset === 0 ? 0 : 1 };
+  });
+  keyed.sort(
+    (a, b) => a.local - b.local || a.offset - b.offset || cityName(a.entry).localeCompare(cityName(b.entry)),
+  );
+  return keyed.map((k) => k.entry);
+}
+
 /** Zones (and city aliases, as "City=Zone") matching `query` by city, region or full name; city prefixes first. */
 export function searchZones(query: string, exclude: string[] = []): string[] {
   const q = fold(query.trim().replace(/[_\s]+/g, " "));
@@ -217,7 +230,7 @@ export class Clocks {
   /** Redraws the clocks (each minute, and when the config changes). */
   render(): void {
     const now = state.now || Date.now();
-    const rows = this.zones.filter(validZone).map((zone, i, all) => {
+    const rows = sortClocks(this.zones.filter(validZone), now).map((zone) => {
       const row = el("div", "clock-row");
       row.title = zoneOf(zone);
       const name = el("div", "clock-name");
@@ -237,12 +250,7 @@ export class Clocks {
       row.append(name, phase, el("span", "clock-time tabular", timeIn(now, zone)), remove);
       row.addEventListener("contextmenu", (e) => {
         e.preventDefault();
-        showMenu([
-          { label: "Move Up", enabled: i > 0, action: () => this.move(zone, -1) },
-          { label: "Move Down", enabled: i < all.length - 1, action: () => this.move(zone, 1) },
-          null,
-          { label: "Remove", action: () => this.save(this.zones.filter((z) => z !== zone)) },
-        ]);
+        showMenu([{ label: "Remove", action: () => this.save(this.zones.filter((z) => z !== zone)) }]);
       });
       return row;
     });
@@ -316,15 +324,6 @@ export class Clocks {
   private add(zone: string): void {
     this.stopAdding();
     if (!this.zones.includes(zone)) this.save([...this.zones, zone]);
-  }
-
-  private move(zone: string, by: number): void {
-    const list = [...this.zones];
-    const i = list.indexOf(zone);
-    const j = i + by;
-    if (i < 0 || j < 0 || j >= list.length) return;
-    [list[i], list[j]] = [list[j], list[i]];
-    this.save(list);
   }
 
   private save(zones: string[]): void {

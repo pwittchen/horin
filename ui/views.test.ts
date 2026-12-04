@@ -4,7 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) })
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
 import type { CalEvent, Config } from "./api";
-import { cityName, dayHint, formatOffset, isDaytime, offsetFromLocal, searchZones, timeIn, validZone, zoneOf } from "./clocks";
+import { cityName, dayHint, formatOffset, isDaytime, offsetFromLocal, searchZones, sortClocks, timeIn, validZone, zoneOf } from "./clocks";
 import { changelogStartupAction, isNewerVersion, renderMarkdown } from "./about";
 import { handleMenu, showMenu } from "./context";
 import { alertLabel, initials } from "./details";
@@ -202,6 +202,16 @@ describe("world clocks", () => {
     expect(offsetFromLocal(ms, "Asia/Tokyo")).toBe(540 - local);
     expect(offsetFromLocal(ms, "Asia/Kolkata")).toBe(330 - local);
     expect(dayHint(ms, Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("");
+  });
+
+  it("sorts clocks: local time first, then earliest to latest", () => {
+    const ms = Date.UTC(2026, 0, 15, 12, 0);
+    const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const sorted = sortClocks(["Asia/Tokyo", "America/New_York", local, "Pacific/Honolulu", "Asia/Kolkata"], ms);
+    expect(sorted[0]).toBe(local);
+    const offsets = sorted.slice(1).map((z) => offsetFromLocal(ms, z));
+    expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
+    expect(sortClocks(["Munich=Europe/Berlin", "Europe/Berlin"], ms)).toEqual(["Europe/Berlin", "Munich=Europe/Berlin"]);
   });
 
   it("tells day from night", () => {
