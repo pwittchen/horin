@@ -197,11 +197,18 @@ export interface PopoverData {
 
 export interface McpInfo {
   running: boolean;
+  port: number;
   url: string;
   error: string | null;
-  command: string;
-  json: string;
+  /** The client that last introduced itself. */
+  client: string | null;
+  /** When a client last made a request (ms since the epoch). */
+  last_seen: number | null;
+  /** Only while the server is enabled. */
+  token: string | null;
 }
+
+export type McpClientKind = "claude_code" | "claude_desktop" | "http";
 
 export interface Activity {
   time: number;
@@ -275,6 +282,7 @@ export const api = {
   mcpStatus: () => invoke<McpInfo>("mcp_status"),
   mcpRegenerateToken: () => invoke<void>("mcp_regenerate_token"),
   mcpActivity: () => invoke<Activity[]>("mcp_activity"),
+  mcpClientConfig: (kind: McpClientKind) => invoke<string>("mcp_client_config", { kind }),
   checkForUpdates: () => invoke<void>("check_for_updates"),
   answerUpdate: (answer: string) => invoke<void>("answer_update", { answer }),
   getChangelog: () => invoke<ChangelogEntry[]>("get_changelog"),

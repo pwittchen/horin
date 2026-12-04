@@ -10,6 +10,7 @@ import {
   type Config,
   type Draft,
   type MainRequest,
+  type McpInfo,
   type Patch,
   type Span,
   type ThemeFile,
@@ -24,6 +25,7 @@ import { icons } from "./icons";
 import { MiniMonth } from "./minimonth";
 import { Palette, type PaletteItem } from "./palette";
 import { Segmented } from "./segmented";
+import { mcpActive, mcpActivityText } from "./mcp";
 import { STYLES, Settings } from "./settings";
 import { Clocks } from "./clocks";
 import { resizable, Sidebar } from "./sidebar";
@@ -1087,6 +1089,7 @@ function setupChrome(): void {
   set("btn-appearance", icons.appearance, appearancePalette);
   set("btn-settings", icons.sliders, () => void openSettings());
   $("btn-settings").append("Settings");
+  set("mcp-indicator", icons.plug, () => void openSettings("MCP"));
   for (const id of ["about-close", "whatsnew-close", "settings-close"]) $(id).innerHTML = icons.close;
   $("view-switch").append(viewSwitch.el);
   resizable(els.divider, (width) => settings_change((c) => (c.ui.sidebar_width = width)));
@@ -1137,6 +1140,30 @@ async function loadAccounts(): Promise<void> {
   state.calendars = new Map(state.accounts.flatMap((a) => a.calendars.map((c) => [c.id, c] as const)));
   sidebar.render();
   settings.refresh("Accounts");
+}
+
+// ---- MCP indicator (bottom left, while the server runs) ----
+
+let mcpInfo: McpInfo | null = null;
+
+/** Asks the backend again (the server started, stopped or a client made a request). */
+async function refreshMcp(): Promise<void> {
+  mcpInfo = state.cfg.mcp.enabled ? await api.mcpStatus().catch(() => null) : null;
+  drawMcpIndicator();
+  settings.refresh("MCP");
+}
+
+/** Redraws from what's known; also called every minute so "active" runs out. */
+function drawMcpIndicator(): void {
+  const b = $("mcp-indicator");
+  const m = mcpInfo;
+  b.hidden = !m?.running;
+  if (!m?.running) return;
+  const active = mcpActive(m, state.now);
+  b.classList.toggle("active", active);
+  const label = `MCP server running on ${m.url} · ${mcpActivityText(m, state.now)}`;
+  b.title = label;
+  b.setAttribute("aria-label", label);
 }
 
 // ---- onboarding (SPEC.md §4.1) ----
@@ -1276,7 +1303,10 @@ async function boot(): Promise<void> {
       if (!sameDay(before, now)) void render();
       else timeGrid.updateNow();
       clocks.render();
+      drawMcpIndicator();
     }),
+    on<null>("mcp://status", () => void refreshMcp()),
+    on<null>("mcp://activity", () => settings.refresh("MCP")),
     on<string>("clock://timezone", (zone) => {
       state.timeZone = zone;
       clearCache();
@@ -1300,6 +1330,7 @@ async function boot(): Promise<void> {
     }),
   ]);
   for (const r of await api.takePending()) handleRequest(r);
+  void refreshMcp();
 
   const action = changelogStartupAction(b.config.session.last_seen_version, b.version);
   if (action !== "none") {

@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::actions::{self, By, RangeView};
 use crate::clock;
@@ -516,42 +516,62 @@ pub fn quit(app: AppHandle) {
 
 #[derive(Serialize)]
 pub struct McpInfo {
-    running: bool,
-    url: String,
-    error: Option<String>,
-    command: String,
-    json: String,
+    #[serde(flatten)]
+    status: crate::mcp::server::McpStatus,
+    /// Only while the server is enabled.
+    token: Option<String>,
+}
+
+fn mcp_settings(state: &AppState) -> (bool, u16) {
+    let cfg = lock(&state.config);
+    (cfg.mcp.enabled, cfg.mcp.port)
 }
 
 #[tauri::command]
-pub async fn mcp_status(state: State<'_, AppState>) -> CmdResult<McpInfo> {
-    let (enabled, port) = {
-        let cfg = lock(&state.config);
-        (cfg.mcp.enabled, cfg.mcp.port)
-    };
-    let status = state.mcp.status(port);
-    let token = if enabled {
-        tauri::async_runtime::spawn_blocking(crate::mcp::server::token)
-            .await
-            .map_err(err)??
-    } else {
-        "<token>".into()
-    };
-    Ok(McpInfo {
-        running: status.running,
-        url: status.url,
-        error: status.error,
-        command: crate::mcp::server::claude_command(port, &token),
-        json: crate::mcp::server::json_config(port, &token),
+pub async fn mcp_status(app: AppHandle) -> CmdResult<McpInfo> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (enabled, port) = mcp_settings(&state);
+        let token = if enabled {
+            state.mcp.token(true)?
+        } else {
+            None
+        };
+        Ok(McpInfo {
+            status: state.mcp.status(port),
+            token,
+        })
     })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
-pub async fn mcp_regenerate_token() -> CmdResult<()> {
-    tauri::async_runtime::spawn_blocking(crate::mcp::server::new_token)
+pub async fn mcp_regenerate_token(app: AppHandle) -> CmdResult<()> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || handle.state::<AppState>().mcp.regenerate_token())
         .await
-        .map_err(err)?
-        .map(|_| ())
+        .map_err(err)??;
+    let _ = app.emit("mcp://status", ());
+    Ok(())
+}
+
+/// The snippet for Settings → MCP → Copy client config (`claude_code`, `claude_desktop`, `http`).
+#[tauri::command]
+pub async fn mcp_client_config(app: AppHandle, kind: String) -> CmdResult<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (enabled, port) = mcp_settings(&state);
+        let port = state.mcp.status(port).port;
+        let token = if enabled {
+            state.mcp.token(true)?
+        } else {
+            None
+        };
+        crate::mcp::server::client_config(&kind, port, token.as_deref())
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]

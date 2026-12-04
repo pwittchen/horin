@@ -33,6 +33,10 @@ use state::{AppState, lock};
 
 #[allow(clippy::too_many_lines)]
 fn main() {
+    // `horin mcp`: the stdio bridge MCP clients launch; no app, no windows.
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        std::process::exit(mcp::bridge::run());
+    }
     let config = config::load_from(&config::config_path());
 
     tauri::Builder::default()
@@ -133,6 +137,7 @@ fn main() {
             commands::mcp_status,
             commands::mcp_regenerate_token,
             commands::mcp_activity,
+            commands::mcp_client_config,
             commands::check_for_updates,
             commands::answer_update,
             commands::get_changelog,
@@ -143,7 +148,11 @@ fn main() {
         .expect("error while building horin")
         .run(|app, event| match event {
             RunEvent::Reopen { .. } => windows::open_main(app, None),
-            RunEvent::Exit => app.state::<AppState>().save_config(),
+            RunEvent::Exit => {
+                let state = app.state::<AppState>();
+                state.save_config();
+                state.mcp.stop();
+            }
             _ => {}
         });
 }

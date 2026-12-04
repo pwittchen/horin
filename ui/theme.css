@@ -186,6 +186,27 @@ textarea {
   background: var(--hover);
 }
 
+/* Shown while the MCP server runs; the dot while a client has been active lately. */
+.mcp-indicator {
+  position: relative;
+}
+
+.mcp-indicator svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mcp-indicator.active::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #2f9e44;
+}
+
 #sidebar-divider {
   flex: 0 0 1px;
   background: var(--border);
@@ -2463,28 +2484,6 @@ textarea.d-input {
   justify-content: center;
 }
 
-.code {
-  position: relative;
-  margin: 6px 0 10px;
-  padding: 8px 64px 8px 10px;
-  font: 11px/1.5 var(--font-mono);
-  background: var(--bg-sidebar);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  -webkit-user-select: text;
-  user-select: text;
-  max-height: 160px;
-  overflow-y: auto;
-}
-
-.code .btn {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-}
-
 .status-line {
   display: inline-flex;
   align-items: center;
@@ -2506,6 +2505,21 @@ textarea.d-input {
 
 .status-line.error::before {
   background: var(--accent);
+}
+
+.token-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.token-row code.token {
+  font: 11px var(--font-mono);
+  color: var(--text-muted);
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .activity {

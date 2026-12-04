@@ -1,13 +1,15 @@
 // Settings (SPEC.md §10): a panel of controls for `~/.horin/config.toml`, each change applied
 // right away. Tabs: General, Appearance, Calendar, Menu Bar, MCP, Accounts.
 
-import { api, message, type Config, type McpInfo, type MenubarStyle } from "./api";
+import { api, message, type Config, type McpClientKind, type McpInfo, type MenubarStyle } from "./api";
+import { confirm } from "./dialog";
 import { DEFAULT_ALERT_CHOICES } from "./alerts";
 import { Dropdown, type DropdownOption } from "./dropdown";
 import { icons } from "./icons";
 import { el, state, writableCalendars } from "./state";
 import { effectiveMode, isLegacyTheme } from "./theme";
 import { formatTime } from "./time";
+import { maskToken, mcpActivityText } from "./mcp";
 
 export interface SettingsCallbacks {
   exit: () => void;
@@ -45,6 +47,8 @@ export class Settings {
   private dropdowns: Dropdown[] = [];
   private tab = 0;
   private themes: string[] = [];
+  /** Reloads the MCP tab's status in place (keeps the token shown or hidden). */
+  private mcpReload: (() => Promise<void>) | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -87,13 +91,16 @@ export class Settings {
 
   /** Redraws the shown tab (the account list or MCP status changed). */
   refresh(tab: string): void {
-    if (this.open && TABS[this.tab][0] === tab) this.draw();
+    if (!this.open || TABS[this.tab][0] !== tab) return;
+    if (tab === "MCP" && this.mcpReload) void this.mcpReload();
+    else this.draw();
   }
 
   private draw(): void {
     for (const d of this.dropdowns) d.hide();
     this.syncs = [];
     this.dropdowns = [];
+    this.mcpReload = null;
     const tabs = el("div", "settings-tabs");
     tabs.setAttribute("role", "tablist");
     TABS.forEach(([name, icon], i) => {
@@ -293,6 +300,7 @@ export class Settings {
     const status = el("span", "status-line", "…");
     const info = el("div");
     const activity = el("ul", "activity");
+    let revealed = false;
     const load = async () => {
       let m: McpInfo;
       try {
@@ -302,27 +310,56 @@ export class Settings {
         return;
       }
       status.className = `status-line ${m.running ? "on" : m.error ? "error" : ""}`;
-      status.textContent = m.running ? `Running on ${m.url}` : m.error ? m.error : "Off";
+      status.textContent = m.running ? `Running on ${m.url}${m.error ? ` · ${m.error}` : ""}` : (m.error ?? "Off");
+      status.title = m.running ? mcpActivityText(m, state.now) : "";
       info.replaceChildren();
-      if (this.cfg.mcp.enabled) {
-        info.append(
-          el("div", "settings-heading", "Add to Claude Code"),
-          code(m.command, this.cb.toast),
-          el("div", "settings-heading", "Other clients (JSON)"),
-          code(m.json, this.cb.toast),
-        );
-        const regen = el("button", "btn small", "Regenerate Token");
-        regen.type = "button";
-        regen.addEventListener("click", async () => {
+      if (this.cfg.mcp.enabled && m.token) {
+        const token = m.token;
+        const value = el("code", "token", revealed ? token : maskToken(token));
+        const show = button(revealed ? "Hide" : "Show", () => {
+          revealed = !revealed;
+          value.textContent = revealed ? token : maskToken(token);
+          show.textContent = revealed ? "Hide" : "Show";
+        });
+        const copy = button("Copy", () => void copyText(token, "Token copied", this.cb.toast));
+        const regen = button("Regenerate", async () => {
+          const ok = await confirm(
+            "Regenerate the MCP token?",
+            "Clients connected over HTTP stop working until they get the new token. Claude Code and Claude Desktop, set up through horin mcp, pick it up by themselves.",
+            "Regenerate",
+          );
+          if (!ok) return;
           try {
             await api.mcpRegenerateToken();
-            this.cb.toast("New token: update your clients' configuration");
+            this.cb.toast("New MCP token");
             void load();
           } catch (e) {
             this.cb.toast(message(e));
           }
         });
-        info.append(settingsRow("Bearer token (in the Keychain)", regen));
+        const tokenBox = el("span", "token-row");
+        tokenBox.append(value, show, copy, regen);
+        const clients = el("span", "token-row");
+        for (const [kind, label, what] of CLIENTS) {
+          clients.append(
+            button(label, async () => {
+              try {
+                await copyText(await api.mcpClientConfig(kind), `${what} copied`, this.cb.toast);
+              } catch (e) {
+                this.cb.toast(message(e));
+              }
+            }),
+          );
+        }
+        info.append(
+          settingsRow("Token", tokenBox),
+          settingsRow("Copy client config", clients),
+          el(
+            "p",
+            "settings-para",
+            "Claude Code and Claude Desktop run horin mcp, which reads the token from ~/.horin/mcp.json (readable by you only) while horin runs, so their config never holds it. Use HTTP for other clients; that config contains the token, so keep it private.",
+          ),
+        );
       }
       const items = await api.mcpActivity().catch(() => []);
       activity.replaceChildren(
@@ -338,12 +375,13 @@ export class Settings {
           : [el("li", "", "No activity yet.")]),
       );
     };
+    this.mcpReload = load;
     void load();
     return [
       el(
         "p",
         "settings-para",
-        "A local MCP server lets AI clients such as Claude Code read your calendars and, if allowed, create and change events. It listens on 127.0.0.1 only and needs a token.",
+        "A local MCP server lets AI clients such as Claude Code read your calendars and, if allowed, create and change events. It listens on 127.0.0.1 only, refuses browsers and needs a token kept in the Keychain.",
       ),
       this.toggle("Enable MCP server", (c) => c.mcp.enabled, (c, v) => (c.mcp.enabled = v)),
       settingsRow("Status", status),
@@ -503,15 +541,26 @@ function settingsRow(label: string, control: HTMLElement): HTMLElement {
   return row;
 }
 
-function code(textValue: string, toast: (t: string) => void): HTMLElement {
-  const box = el("div", "code", textValue);
-  const copy = el("button", "btn small", "Copy");
-  copy.type = "button";
-  copy.addEventListener("click", () => {
-    void navigator.clipboard.writeText(textValue).then(() => toast("Copied"));
-  });
-  box.append(copy);
-  return box;
+const CLIENTS: [kind: McpClientKind, label: string, what: string][] = [
+  ["claude_code", "Claude Code", "Claude Code command"],
+  ["claude_desktop", "Claude Desktop", "Claude Desktop config"],
+  ["http", "HTTP", "HTTP config"],
+];
+
+function button(label: string, onClick: () => void): HTMLButtonElement {
+  const b = el("button", "btn small", label);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+async function copyText(text: string, done: string, toast: (t: string) => void): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch (e) {
+    toast(message(e));
+  }
 }
 
 /** A preview of the menu bar item in `style`. */

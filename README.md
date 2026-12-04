@@ -72,15 +72,22 @@ its `Info.plist` and entitlements; `npm run tauri dev` runs the binary unbundled
 
 ## MCP
 
-The MCP server is off by default. Turn it on in Settings → MCP, which shows the token and the
-command to connect, e.g.:
+The MCP server is off by default. Turn it on in Settings → MCP and use **Copy client config**.
+For Claude Code:
 
 ```sh
-claude mcp add --transport http horin http://127.0.0.1:7387/mcp \
-  --header "Authorization: Bearer <token>"
+claude mcp add --scope user horin -- /Applications/horin.app/Contents/MacOS/horin mcp
 ```
 
-It listens on 127.0.0.1 only and needs the bearer token (kept in the Keychain). Tools:
+`horin mcp` is a stdio bridge to the running app: it reads the port and token from
+`~/.horin/mcp.json` (readable by you only, present while the server runs), so the client's
+config never holds the token. Claude Desktop uses the same command. Clients that connect over
+HTTP get a config with the token (`Authorization: Bearer <token>`) instead.
+
+It listens on 127.0.0.1 only, refuses requests from browsers (any `Origin`) and from other
+host names (DNS rebinding), and needs the bearer token, kept in the Keychain. While it runs, a
+plug icon sits at the bottom left of the sidebar; a green dot on it means a client was active in
+the last 5 minutes. Tools:
 `list_calendars`, `list_events`, `get_event`, `search_events`, `next_event`, `find_free_time`,
 `create_event`, `update_event`, `delete_event` and `open_in_horin`. Turn off `Allow changes` to
 make it read-only. Changes made by an agent show up in the window right away and can be undone

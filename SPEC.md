@@ -626,11 +626,13 @@ the client needs no Google access of its own.
   immediately: the server starts or stops without a restart. The switch is also in the command
   palette (`Toggle MCP Server`).
 - When it's on, the MCP tab shows:
-  - status: `Running on 127.0.0.1:7387` (or the error, e.g. port in use);
-  - the **connection command**, ready to copy, e.g.
-    `claude mcp add --transport http horin http://127.0.0.1:7387/mcp --header "Authorization: Bearer <token>"`,
-    plus a JSON snippet for clients configured by file;
-  - `Regenerate Token` (old token stops working at once);
+  - status: `Running on 127.0.0.1:7387` (or the error, e.g. no free port);
+  - the **token**, masked (`3fa9c1••••0b7e`) with `Show`, `Copy` and `Regenerate` (asks first;
+    the old token stops working at once);
+  - **Copy client config**: `Claude Code` (a `claude mcp add --scope user horin -- <horin> mcp`
+    command), `Claude Desktop` (a JSON snippet running `horin mcp`) and `HTTP` (a JSON snippet
+    with the URL and the token). Nothing with the token is shown on screen; the two Claude
+    configs don't contain it at all (§11.2);
   - `Allow changes`: lets clients create, edit and delete events. It's on by default once the
     server is enabled. When it's off, the server is **read-only** and write tools aren't listed
     at all;
@@ -641,15 +643,29 @@ the client needs no Google access of its own.
     e.g. "created *Deep work* · Mon 09:00"), kept in memory only.
 - The server runs only while horin is running. That includes horin running as a menu-bar-only
   app with no window open.
+- While the server runs, a plug icon sits at the bottom left of the sidebar, next to Settings.
+  A green dot on it means a client made a request in the last 5 minutes; the tooltip says
+  which client and when. Clicking it opens Settings → MCP.
 
 ### 11.2 Transport & security
 Same model as zora's MCP server:
-- Listens on **127.0.0.1 only**, port `7387` (configurable). It uses MCP's **Streamable HTTP**
-  transport (`POST /mcp`, plain JSON responses, no SSE stream).
+- Listens on **127.0.0.1 only**, port `7387` (configurable; when it's taken, the next free one
+  of the following 20). It uses MCP's **Streamable HTTP** transport (`POST /mcp`, plain JSON
+  responses, no SSE stream).
 - Every request must carry `Authorization: Bearer <token>`. The token is 32 random bytes,
   generated on first enable, stored in the **macOS Keychain** and compared in constant time.
-  Requests without a valid token get `401`.
-- Requests with a non-local `Origin` header are refused, so web pages can't reach the server.
+  If the Keychain can't be used, a temporary token lives in memory until horin quits and the
+  MCP tab says so. Requests without a valid token get `401`.
+- Requests with any `Origin` header are refused (`403`): browsers send one, MCP clients don't,
+  so no web page can reach the server. Requests whose `Host` isn't `127.0.0.1` or `localhost`
+  are refused too, against DNS rebinding.
+- **`horin mcp`**: the app binary run with `mcp` is a stdio bridge for MCP clients. While the
+  server runs, horin writes `~/.horin/mcp.json` (mode 0600: port, token, pid) and removes it
+  when the server stops or horin quits. The bridge reads it and forwards each JSON-RPC line
+  from stdin as a POST, writing the answers to stdout, so clients configured with it never
+  store the token. When a request fails because horin restarted, moved port or got a new
+  token, it reads the file again and retries once; when horin isn't running, requests get an
+  error answer, and the bridge exits with an error if horin isn't running when it starts.
 - Requests are size-limited (1 MB) and concurrency-limited (a few at a time).
 - **Event content is untrusted input.** Invitations can come from anyone, so titles, notes and
   locations may contain text aimed at the model. Tool descriptions say so, and the server
