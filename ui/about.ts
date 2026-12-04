@@ -6,10 +6,7 @@ import { el } from "./state";
 
 export const RELEASES_PAGE = "https://github.com/pwittchen/horin/releases";
 
-const LINKS: [text: string, href: string][] = [
-  ["Website", "https://github.com/pwittchen/horin"],
-  ["Source code", "https://github.com/pwittchen/horin"],
-];
+const SOURCE_CODE = "https://github.com/pwittchen/horin";
 
 export interface AboutCallbacks {
   changelog: () => void;
@@ -76,20 +73,17 @@ export class About extends Panel {
     icon.alt = "";
     const actions = el("p", "about-links");
     actions.append(link("Check for Updates…", "#", "checkUpdates"));
-    const links = el("p", "about-links");
-    LINKS.forEach(([t, h], i) => {
-      if (i) links.append(dot());
-      links.append(link(t, h));
-    });
+    const source = el("p", "about-links");
+    source.append(link("source code", SOURCE_CODE));
     const author = el("p", "about-links");
-    author.append("Made by Piotr Wittchen", dot(), link("wittchen.io", "https://wittchen.io"));
+    author.append("made by Piotr Wittchen", dot(), link("wittchen.io", "https://wittchen.io"));
     this.body.replaceChildren(
       icon,
       el("h3", "about-name", "horin"),
       el("p", "about-version", version ? `version ${version}` : ""),
       actions,
       el("p", "about-tagline", "Time, on your terms."),
-      links,
+      source,
       author,
     );
     this.reveal();
