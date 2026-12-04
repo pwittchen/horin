@@ -380,21 +380,24 @@ fn times(
     let all_day = all_day.unwrap_or(is_date(start));
     let s = time(start, "start")?;
     let e = match end {
-        Some(end) => {
-            let e = time(end, "end")?;
-            if all_day && is_date(end) && e <= s {
-                clock::end_of_day(e)
-            } else {
-                e
-            }
-        }
+        Some(end) => end_after(s, end, all_day)?,
         None if all_day => clock::end_of_day(s),
         None => s + 30 * MINUTE,
     };
-    if e < s {
-        return Err("The end is before the start.".into());
-    }
     Ok((s, e, all_day))
+}
+
+/// `end` in ms, checked against the start `s`: an all-day end given as the last day itself is
+/// made exclusive, and the event must end after it starts.
+fn end_after(s: i64, end: &str, all_day: bool) -> Result<i64, String> {
+    let mut e = time(end, "end")?;
+    if all_day && is_date(end) && e <= s {
+        e = clock::end_of_day(e);
+    }
+    if e <= s {
+        return Err("The end must be after the start.".into());
+    }
+    Ok(e)
 }
 
 /// The alerts the arguments ask for: the list, else the single one (`-1` = none).
@@ -402,15 +405,20 @@ fn alerts(list: Option<Vec<i64>>, one: Option<i64>) -> Option<Vec<i64>> {
     list.or_else(|| one.map(|m| if m < 0 { vec![] } else { vec![m] }))
 }
 
-fn repeat(freq: Option<&str>, until: Option<&str>) -> Result<Option<Repeat>, String> {
+/// The repeat rule the arguments ask for; `start` is the first occurrence, which the series'
+/// last day may not precede.
+fn repeat(freq: Option<&str>, until: Option<&str>, start: i64) -> Result<Option<Repeat>, String> {
     let Some(freq) = freq else { return Ok(None) };
     let until = until
         .map(|u| {
             clock::parse_date(u)
                 .map(clock::midnight)
-                .ok_or_else(|| format!("Invalid repeat_until: {u}"))
+                .ok_or_else(|| format!("Invalid repeat_until: {u} (use YYYY-MM-DD)"))
         })
         .transpose()?;
+    if until.is_some_and(|u| u < clock::start_of_day(start)) {
+        return Err("repeat_until is before the event starts.".into());
+    }
     Ok(Some(Repeat {
         freq: freq.into(),
         until,
@@ -568,7 +576,7 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
                     let d = lock(&app.state::<AppState>().config).events.default_alert;
                     (d >= 0).then(|| vec![d])
                 }),
-                repeat: repeat(a.repeat.as_deref(), a.repeat_until.as_deref())?,
+                repeat: repeat(a.repeat.as_deref(), a.repeat_until.as_deref(), s)?,
                 availability: a.availability,
             };
             let created = actions::create(app, draft, &by).await?;
@@ -591,7 +599,6 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
                 url: a.url,
                 notes: a.notes,
                 alerts: alerts(a.alerts_minutes.clone(), a.alert_minutes),
-                repeat: repeat(a.repeat.as_deref(), a.repeat_until.as_deref())?,
                 availability: a.availability,
                 all_day: a.all_day,
                 ..Patch::default()
@@ -603,8 +610,14 @@ async fn run(app: &AppHandle, name: &str, a: Value) -> Result<Value, String> {
                 patch.end = a.end.is_some().then_some(e);
                 patch.all_day = Some(all_day);
             } else if let Some(end) = a.end.as_deref() {
-                patch.end = Some(time(end, "end")?);
+                let all_day = a.all_day.unwrap_or(current.all_day);
+                patch.end = Some(end_after(current.start, end, all_day)?);
             }
+            patch.repeat = repeat(
+                a.repeat.as_deref(),
+                a.repeat_until.as_deref(),
+                patch.start.unwrap_or(current.start),
+            )?;
             let updated = actions::update(app, &id, patch, a.span.unwrap_or_default(), &by).await?;
             log(
                 app,
@@ -747,6 +760,21 @@ mod tests {
         assert!(!all_day);
         assert_eq!(e - s, 30 * MINUTE);
         assert!(times("2026-12-03T10:00", Some("2026-12-03T09:00"), None).is_err());
+        assert!(times("2026-12-03T10:00", Some("2026-12-03T10:00"), None).is_err());
+        assert!(times("2026-12-03", Some("2026-12-02"), None).is_err());
+    }
+
+    #[test]
+    fn repeat_until_bounds() {
+        let start = clock::midnight(clock::parse_date("2026-12-03").unwrap()) + 9 * 60 * MINUTE;
+        assert!(
+            repeat(Some("daily"), Some("2026-12-03"), start)
+                .unwrap()
+                .is_some()
+        );
+        assert!(repeat(Some("daily"), Some("2026-12-02"), start).is_err());
+        assert!(repeat(Some("daily"), Some("soon"), start).is_err());
+        assert!(repeat(None, Some("2026-12-02"), start).unwrap().is_none());
     }
 
     #[test]
