@@ -222,7 +222,9 @@ The layout follows Notion Calendar. Three regions, left to right:
   - A read-only calendar shows a small lock glyph on hover.
 - **Time zones** under the calendars (`[ui] time_zones`): world clocks the user adds by hand.
   The heading's `+` (or `Add Time Zone…` in the command palette) opens a search field; typing
-  matches IANA zones by city, region or name ("tokyo", "buenos", "europe/lis"), `↑ ↓` pick, `↵`
+  matches IANA zones by city, region or name ("tokyo", "buenos", "europe/lis"), plus well-known
+  cities that share another city's zone ("San Francisco" → `America/Los_Angeles`, saved as
+  `"San Francisco=America/Los_Angeles"` and shown by that name), `↑ ↓` pick, `↵`
   adds, `Esc` cancels. Each row shows the city, its difference from local time ("+8h",
   "−5h 30m", "Same time") with "Tomorrow"/"Yesterday" when its date differs, and its current
   time in the user's time format, updated each minute. Hovering a row shows `×` to remove it;
@@ -538,7 +540,7 @@ sidebar_visible = true
 sidebar_width = 232
 details_visible = true        # the right pane (event details)
 show_upcoming = true          # upcoming events in the right pane when no event is selected
-time_zones = []               # world clocks in the sidebar, e.g. ["America/New_York", "Asia/Tokyo"]
+time_zones = []               # world clocks in the sidebar, e.g. ["America/New_York", "San Francisco=America/Los_Angeles"]
 
 [view]
 default_view = "week"          # "day" | "week" | "month" | "year" — also the last-used view is restored

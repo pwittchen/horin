@@ -4,7 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) })
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
 import type { CalEvent, Config } from "./api";
-import { cityName, dayHint, formatOffset, offsetFromLocal, searchZones, timeIn, validZone } from "./clocks";
+import { cityName, dayHint, formatOffset, offsetFromLocal, searchZones, timeIn, validZone, zoneOf } from "./clocks";
 import { changelogStartupAction, isNewerVersion, renderMarkdown } from "./about";
 import { handleMenu, showMenu } from "./context";
 import { alertLabel, initials } from "./details";
@@ -210,6 +210,19 @@ describe("world clocks", () => {
     expect(searchZones("new york")).toContain("America/New_York");
     expect(searchZones("tokyo", ["Asia/Tokyo"])).toEqual([]);
     expect(searchZones("  ")).toEqual([]);
+  });
+
+  it("finds cities without their own zone", () => {
+    const sf = "San Francisco=America/Los_Angeles";
+    expect(searchZones("san fran")).toEqual([sf]);
+    expect(cityName(sf)).toBe("San Francisco");
+    expect(zoneOf(sf)).toBe("America/Los_Angeles");
+    expect(validZone(sf)).toBe(true);
+    expect(validZone("Nowhere=")).toBe(false);
+    const ms = Date.UTC(2026, 0, 15, 23, 30);
+    expect(timeIn(ms, sf)).toBe(timeIn(ms, "America/Los_Angeles"));
+    expect(searchZones("krakow")).toContain("Kraków=Europe/Warsaw");
+    expect(searchZones("san francisco", [sf])).toEqual([]);
   });
 });
 

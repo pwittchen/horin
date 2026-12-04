@@ -1,5 +1,7 @@
 // World clocks in the sidebar (SPEC.md §5.2): time zones the user adds by hand, each with its
-// current time and its difference from local time. Saved as `[ui] time_zones`.
+// current time and its difference from local time. Saved as `[ui] time_zones`: each entry is an
+// IANA zone ("Asia/Tokyo") or, for a city without its own zone, "City=Zone"
+// ("San Francisco=America/Los_Angeles").
 
 import { showMenu } from "./context";
 import { icons } from "./icons";
@@ -24,18 +26,76 @@ function zones(): string[] {
   return allZones;
 }
 
-/** "America/Argentina/Buenos_Aires" → "Buenos Aires". */
-export function cityName(zone: string): string {
-  return (zone.split("/").pop() ?? zone).replace(/_/g, " ");
+/** Well-known cities that share another city's IANA zone, so search finds them by name. */
+const CITY_ALIASES: Record<string, string> = {
+  "San Francisco": "America/Los_Angeles",
+  "San Jose": "America/Los_Angeles",
+  Seattle: "America/Los_Angeles",
+  Portland: "America/Los_Angeles",
+  "San Diego": "America/Los_Angeles",
+  "Las Vegas": "America/Los_Angeles",
+  Vancouver: "America/Vancouver",
+  Phoenix: "America/Phoenix",
+  Dallas: "America/Chicago",
+  Houston: "America/Chicago",
+  Austin: "America/Chicago",
+  Minneapolis: "America/Chicago",
+  Boston: "America/New_York",
+  Washington: "America/New_York",
+  Philadelphia: "America/New_York",
+  Atlanta: "America/New_York",
+  Miami: "America/New_York",
+  Montreal: "America/Toronto",
+  "Rio de Janeiro": "America/Sao_Paulo",
+  Munich: "Europe/Berlin",
+  Frankfurt: "Europe/Berlin",
+  Hamburg: "Europe/Berlin",
+  Cologne: "Europe/Berlin",
+  Barcelona: "Europe/Madrid",
+  Milan: "Europe/Rome",
+  Geneva: "Europe/Zurich",
+  Kraków: "Europe/Warsaw",
+  Gdańsk: "Europe/Warsaw",
+  Wrocław: "Europe/Warsaw",
+  Poznań: "Europe/Warsaw",
+  Manchester: "Europe/London",
+  Edinburgh: "Europe/London",
+  "Abu Dhabi": "Asia/Dubai",
+  Mumbai: "Asia/Kolkata",
+  Delhi: "Asia/Kolkata",
+  "New Delhi": "Asia/Kolkata",
+  Bangalore: "Asia/Kolkata",
+  Beijing: "Asia/Shanghai",
+  Shenzhen: "Asia/Shanghai",
+  Osaka: "Asia/Tokyo",
+  Kyoto: "Asia/Tokyo",
+  Canberra: "Australia/Sydney",
+};
+
+/** The IANA zone of a saved entry: "San Francisco=America/Los_Angeles" → "America/Los_Angeles". */
+export function zoneOf(entry: string): string {
+  const i = entry.indexOf("=");
+  return i < 0 ? entry : entry.slice(i + 1);
 }
 
-/** "America/Argentina/Buenos_Aires" → "America · Argentina". */
-function regionName(zone: string): string {
-  return zone.split("/").slice(0, -1).join(" · ").replace(/_/g, " ");
+/** The city shown for an entry: its own name, else the zone's: "America/Argentina/Buenos_Aires" → "Buenos Aires". */
+export function cityName(entry: string): string {
+  const i = entry.indexOf("=");
+  if (i >= 0) return entry.slice(0, i);
+  return (entry.split("/").pop() ?? entry).replace(/_/g, " ");
 }
 
-/** Whether `zone` is a time zone the engine accepts. */
-export function validZone(zone: string): boolean {
+/** "America/Argentina/Buenos_Aires" → "America · Argentina"; an alias shows its zone's city too. */
+function regionName(entry: string): string {
+  const zone = zoneOf(entry);
+  const parts = zone === entry ? zone.split("/").slice(0, -1) : zone.split("/");
+  return parts.join(" · ").replace(/_/g, " ");
+}
+
+/** Whether an entry names a time zone the engine accepts. */
+export function validZone(entry: string): boolean {
+  const zone = zoneOf(entry);
+  if (!zone) return false;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: zone });
     return true;
@@ -44,10 +104,10 @@ export function validZone(zone: string): boolean {
   }
 }
 
-/** The wall-clock fields of `ms` in `zone`. */
-function wallClock(ms: number, zone: string): { y: number; mo: number; d: number; h: number; mi: number } {
+/** The wall-clock fields of `ms` in `zone` (an entry: a zone or "City=Zone"). */
+function wallClock(ms: number, entry: string): { y: number; mo: number; d: number; h: number; mi: number } {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
+    timeZone: zoneOf(entry),
     hourCycle: "h23",
     year: "numeric",
     month: "numeric",
@@ -96,20 +156,30 @@ export function dayHint(ms: number, zone: string): string {
   return diff > 0 ? "Tomorrow" : diff < 0 ? "Yesterday" : "";
 }
 
-/** Zones matching `query` by city, region or full name; city prefixes first. */
+/** Zones (and city aliases, as "City=Zone") matching `query` by city, region or full name; city prefixes first. */
 export function searchZones(query: string, exclude: string[] = []): string[] {
-  const q = query.trim().toLowerCase().replace(/[_\s]+/g, " ");
+  const q = fold(query.trim().replace(/[_\s]+/g, " "));
   if (!q) return [];
+  const known = new Set(zones());
+  const aliases = Object.entries(CITY_ALIASES)
+    .filter(([, zone]) => known.has(zone))
+    .map(([city, zone]) => `${city}=${zone}`);
   const scored: [number, string][] = [];
-  for (const z of zones()) {
+  for (const z of [...zones(), ...aliases]) {
     if (exclude.includes(z)) continue;
-    const city = cityName(z).toLowerCase();
-    const full = z.toLowerCase().replace(/_/g, " ");
+    const city = fold(cityName(z));
+    // An alias matches by its own name only, so "tokyo" doesn't also list Osaka.
+    const full = zoneOf(z) === z ? fold(z.replace(/_/g, " ")) : city;
     const score = city.startsWith(q) ? 0 : city.includes(q) ? 1 : full.includes(q) ? 2 : -1;
     if (score >= 0) scored.push([score, z]);
   }
   scored.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]));
   return scored.slice(0, MAX_SUGGESTIONS).map(([, z]) => z);
+}
+
+/** Lowercase without diacritics, so "krakow" finds "Kraków". */
+function fold(s: string): string {
+  return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
 export class Clocks {
@@ -142,7 +212,7 @@ export class Clocks {
     const now = state.now || Date.now();
     const rows = this.zones.filter(validZone).map((zone, i, all) => {
       const row = el("div", "clock-row");
-      row.title = zone;
+      row.title = zoneOf(zone);
       const name = el("div", "clock-name");
       name.append(el("span", "clock-city", cityName(zone)));
       const hint = [formatOffset(offsetFromLocal(now, zone)), dayHint(now, zone)].filter(Boolean).join(" · ");
