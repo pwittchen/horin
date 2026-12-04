@@ -18,12 +18,12 @@ import {
 import { About, changelogStartupAction, WhatsNew } from "./about";
 import { handleMenu, showMenu } from "./context";
 import { CreatePopover } from "./create";
-import { Dropdown } from "./dropdown";
 import { Details } from "./details";
 import { askSpan, confirm, notify } from "./dialog";
 import { icons } from "./icons";
 import { MiniMonth } from "./minimonth";
 import { Palette, type PaletteItem } from "./palette";
+import { Segmented } from "./segmented";
 import { STYLES, Settings } from "./settings";
 import { Clocks } from "./clocks";
 import { resizable, Sidebar } from "./sidebar";
@@ -530,7 +530,7 @@ function eventMenu(id: string): void {
   ]);
 }
 
-const viewSwitch = new Dropdown(
+const viewSwitch = new Segmented(
   [
     ["day", "Day", "D"],
     ["week", "Week", "W"],

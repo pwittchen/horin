@@ -273,10 +273,8 @@ body.no-sidebar #titlebar {
   text-overflow: ellipsis;
 }
 
-.view-switch.dropdown {
-  height: 26px;
-  min-width: 84px;
-  font-weight: 500;
+.view-switch.segmented button {
+  min-width: 52px;
 }
 
 /* The right pane's search field (opens the command menu). */

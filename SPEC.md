@@ -195,7 +195,7 @@ The layout follows Notion Calendar. Three regions, left to right:
 - Each region has a 44px, draggable top row (`data-tauri-drag-region`), with no borders:
   - **Sidebar:** after the traffic lights, its toggle; on the right, search / command menu
     (`⌘K`) and New Event (`C`).
-  - **Grid:** a toolbar on the right: a view dropdown (`Day · Week · Month`), `Today`, `‹`, `›`.
+  - **Grid:** a toolbar on the right: a segmented view switch (`Day · Week · Month · Year`), `Today`, `‹`, `›`.
     Under it, the current period as a 20px title ("December 2026"; in Week view a week that
     spans two months shows "Nov – Dec 2026").
   - **Right pane:** a search field (opens the command menu) and the pane's toggle.
