@@ -6,6 +6,10 @@
 
 <p align="center">time, on your terms. a minimalistic, fast, native calendar for macOS, built in Rust with Tauri.</p>
 
+<p align="center">
+  <a href="https://github.com/pwittchen/horin/actions/workflows/ci.yml"><img src="https://github.com/pwittchen/horin/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
+
 ## Install
 
 Requires macOS 14 or newer, on Apple Silicon or Intel.
