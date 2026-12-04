@@ -18,7 +18,7 @@ pub const NOT_RUNNING: &str =
     "horin is not running or its MCP server is off: turn it on in horin's Settings → MCP";
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-/// Tools that wait on EventKit or Google can take a while.
+/// Tools that wait on `EventKit` or Google can take a while.
 const READ_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// `horin mcp`. Returns the process exit code.
