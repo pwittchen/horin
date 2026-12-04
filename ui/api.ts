@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export type Mode = "system" | "light" | "dark";
-export type View = "day" | "week" | "month";
+export type View = "day" | "week" | "month" | "year";
 export type MenubarStyle = "event_and_countdown" | "countdown" | "icon" | "off";
 export type Span = "this" | "future";
 export type Access = "not-determined" | "denied" | "restricted" | "write-only" | "granted";
@@ -234,6 +234,7 @@ export const api = {
   setDefaultCalendar: (id: string) => invoke<void>("set_default_calendar", { id }),
   defaultCalendar: () => invoke<string | null>("default_calendar"),
   eventsInRange: (start: string, days: number) => invoke<RangeView>("events_in_range", { start, days }),
+  dayCounts: (start: string, days: number) => invoke<number[]>("day_counts", { start, days }),
   event: (id: string) => invoke<CalEvent | null>("event", { id }),
   createEvent: (draft: Draft) => invoke<CalEvent>("create_event", { draft }),
   updateEvent: (id: string, patch: Patch, span?: Span) => invoke<CalEvent>("update_event", { id, patch, span }),

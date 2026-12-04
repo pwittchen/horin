@@ -23,7 +23,7 @@ to install it. `Check for Updates…` in the app menu checks right away.
 
 - No sign-in: Google, iCloud, Exchange and CalDAV accounts come from System Settings →
   Internet Accounts through EventKit; horin never talks to Google and holds no API keys
-- Day, Week and Month views, a mini month, and calendars grouped by account that you show or
+- Day, Week, Month and Year views, a mini month, and calendars grouped by account that you show or
   hide without touching other devices
 - Create events by dragging on the grid or pressing `C`; move, resize, edit and delete them;
   alerts as macOS notifications

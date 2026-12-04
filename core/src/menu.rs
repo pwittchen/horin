@@ -76,6 +76,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item(app, "view-day", "Day", None)?,
             &item(app, "view-week", "Week", None)?,
             &item(app, "view-month", "Month", None)?,
+            &item(app, "view-year", "Year", None)?,
             &sep()?,
             &item(
                 app,

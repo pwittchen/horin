@@ -30,7 +30,7 @@ spec is silent on a UI detail, do what those apps do.
 ### Goals
 - **Zero-login:** every calendar comes from EventKit (macOS Internet Accounts). Google accounts
   work without horin ever talking to Google.
-- Browse events in Day, Week (default) and Month views, plus a mini month in the sidebar.
+- Browse events in Day, Week (default), Month and Year views, plus a mini month in the sidebar.
 - Show / hide individual calendars, grouped by account, and keep that choice between launches.
 - Create events quickly. Drag on the grid or press `C`. Fill in title, time, calendar, location,
   notes, URL, alerts and simple repeat; event alerts as macOS notifications.
@@ -233,7 +233,7 @@ The layout follows Notion Calendar. Three regions, left to right:
 ### 5.3 Command palette (`⌘K`)
 Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It contains:
 - **Actions:** New Event, Go to Today, Go to Date… (accepts `dec 24`, `2026-12-24`, `+3d`,
-  `next mon`), Day / Week / Month view, Toggle Sidebar, Refresh, Switch Theme…, Switch
+  `next mon`), Day / Week / Month / Year view, Toggle Sidebar, Refresh, Switch Theme…, Switch
   Appearance…, Settings…, Menu Bar Style…, Show / Hide calendar `<name>`.
 - **Event search:** typing at least 2 characters also searches event titles, locations and
   notes from 1 year back to 1 year ahead, in visible calendars. Results show date, time and a
@@ -251,7 +251,7 @@ Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It
 
 ### 6.1 Common
 - Navigation: `‹` / `›` or `J` / `K` (also `←` / `→` when nothing is focused) move by one
-  period; `T` goes to today; `D`, `W`, `M` switch view. Two-finger horizontal swipe on the grid
+  period; `T` goes to today; `D`, `W`, `M`, `Y` switch view. Two-finger horizontal swipe on the grid
   moves by one period with a 150 ms slide (no slide under Reduce Motion).
 - First day of week, 12/24h clock and week numbers follow the system locale. Each can be
   overridden in config.
@@ -286,6 +286,13 @@ Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It
   and multi-day events are colored bars. If the cell is full, "+N more" opens a popover with the
   whole day.
 - Double-click on a day opens Day view for it.
+
+**Year view** (as in macOS Calendar): twelve small months, four per row (three or two in a
+narrow window). Today is filled with `--accent`; the current month's name is in `--accent`.
+Each day is shaded with the accent by how many events it has (1 · 2–3 · 4–5 · 6+), counted by
+the core over the whole year in one call (`day_counts`). A click on a busy day lists its events
+in a popover (select, right-click as anywhere); a double-click opens Day view; a click on a
+month's name opens Month view. `J` / `K` move by a year.
 
 ### 6.4 Event states
 | State                          | Rendering                                                   |
@@ -534,7 +541,7 @@ show_upcoming = true          # upcoming events in the right pane when no event 
 time_zones = []               # world clocks in the sidebar, e.g. ["America/New_York", "Asia/Tokyo"]
 
 [view]
-default_view = "week"          # "day" | "week" | "month" — also the last-used view is restored
+default_view = "week"          # "day" | "week" | "month" | "year" — also the last-used view is restored
 first_day_of_week = "system"   # "system" | "monday" | "sunday" | "saturday"
 time_format = "24h"           # "24h" (default) | "12h" (AM/PM)
 show_weekends = true
@@ -733,6 +740,7 @@ horin/
 | `list_accounts()`                | accounts with their calendars, colors, writability, visibility |
 | `set_calendar_visible(id, bool)` / `set_visible_only(ids)` | visibility (persisted)              |
 | `events_in_range(start, end, view)` | events + layout for visible calendars                      |
+| `day_counts(start, days)`        | events per day over up to 372 days, for Year view             |
 | `event(id)`                      | full details (attendees, notes, rules)                        |
 | `create_event(draft)`            | returns the new id                                            |
 | `update_event(id, patch, span)`  | field / time changes                                          |
@@ -777,7 +785,7 @@ horin/
 | New event                      | `C` / `⌘N`               |
 | Today                          | `T`                      |
 | Previous / next period         | `K` / `J`, `←` / `→`     |
-| Day / Week / Month view        | `D` / `W` / `M`          |
+| Day / Week / Month / Year view | `D` / `W` / `M` / `Y`    |
 | Go to date                     | `G`                      |
 | Command palette / search       | `⌘K`                     |
 | Toggle sidebar                 | `⌘\`                     |

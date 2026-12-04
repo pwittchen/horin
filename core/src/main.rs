@@ -98,6 +98,7 @@ fn main() {
             commands::set_default_calendar,
             commands::default_calendar,
             commands::events_in_range,
+            commands::day_counts,
             commands::event,
             commands::create_event,
             commands::update_event,

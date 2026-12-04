@@ -13,6 +13,7 @@ import { defaultAlerts, nextAlert } from "./alerts";
 import { eventClasses, period, state, step } from "./state";
 import { isoDate, prefs, whenLines } from "./time";
 import { shiftDays } from "./views/week";
+import { heat } from "./views/year";
 
 function event(over: Partial<CalEvent> = {}): CalEvent {
   return {
@@ -73,6 +74,18 @@ describe("periods", () => {
     expect(isoDate(step("day", d, 1))).toBe("2026-12-04");
     expect(isoDate(step("week", d, -1))).toBe("2026-11-26");
     expect(isoDate(step("month", d, 1))).toBe("2027-01-01");
+    expect(isoDate(step("year", d, -1))).toBe("2025-01-01");
+  });
+
+  it("covers a whole year, leap years too", () => {
+    const y = period("year", new Date(2026, 6, 14));
+    expect(isoDate(y.first)).toBe("2026-01-01");
+    expect(y.days).toBe(365);
+    expect(period("year", new Date(2028, 1, 1)).days).toBe(366);
+  });
+
+  it("shades busier days more in Year view", () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 20].map(heat)).toEqual([0, 1, 2, 2, 3, 3, 4, 4]);
   });
 });
 

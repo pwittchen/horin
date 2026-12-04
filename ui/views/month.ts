@@ -184,7 +184,7 @@ export class MonthView {
   }
 }
 
-function chip(e: CalEvent): HTMLElement {
+export function chip(e: CalEvent): HTMLElement {
   const lane = e.all_day || e.end - e.start >= 24 * 3_600_000;
   const c = el("div", lane ? "chip allday" : "chip");
   c.classList.add(...eventClasses(e, state.now));

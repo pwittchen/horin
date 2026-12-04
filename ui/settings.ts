@@ -202,6 +202,7 @@ export class Settings {
           ["day", "Day"],
           ["week", "Week"],
           ["month", "Month"],
+          ["year", "Year"],
         ],
         (c) => c.view.default_view,
         (c, v) => (c.view.default_view = v as Config["view"]["default_view"]),

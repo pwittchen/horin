@@ -174,6 +174,10 @@ export function formatMonthYear(d: Date): string {
   return fmt({ month: "long", year: "numeric" }, "my").format(d);
 }
 
+export function monthLong(d: Date): string {
+  return fmt({ month: "long" }, "ml").format(d);
+}
+
 export function monthShort(d: Date): string {
   return fmt({ month: "short" }, "ms").format(d);
 }

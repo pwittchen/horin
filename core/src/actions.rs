@@ -116,6 +116,34 @@ pub async fn range(app: &AppHandle, first: &str, days: usize) -> Result<RangeVie
     Ok(view(bounds, events))
 }
 
+/// How many events touch each of `days` days from `first`: Year view's heat map. Up to 372
+/// days (a year plus the padding of its first and last week).
+pub async fn day_counts(app: &AppHandle, first: &str, days: usize) -> Result<Vec<u32>> {
+    let first = clock::parse_date(first).ok_or_else(|| format!("invalid date: {first}"))?;
+    let days = days.clamp(1, 372);
+    let bounds = clock::day_bounds(first, days);
+    let events = visible_events(app, bounds[0], bounds[days]).await?;
+    Ok(count_per_day(&bounds, &events))
+}
+
+/// Counts `events` per day of `bounds`; an event spanning days counts on each. Pure.
+pub fn count_per_day(bounds: &[i64], events: &[Event]) -> Vec<u32> {
+    let days = bounds.len() - 1;
+    let mut out = vec![0; days];
+    for e in events {
+        let from = bounds.partition_point(|b| *b <= e.start).saturating_sub(1);
+        for (d, n) in out.iter_mut().enumerate().skip(from) {
+            if bounds[d] >= e.end.max(e.start + 1) {
+                break;
+            }
+            if crate::cache::overlaps(e, bounds[d], bounds[d + 1]) {
+                *n += 1;
+            }
+        }
+    }
+    out
+}
+
 /// Lays out `events` over the days of `bounds`. Pure.
 pub fn view(bounds: Vec<i64>, events: Vec<Event>) -> RangeView {
     let days = bounds.len() - 1;
@@ -368,5 +396,24 @@ mod tests {
         assert_eq!(bar("allday"), Some((1, 3)));
         assert_eq!(bar("long"), Some((0, 2)));
         assert_eq!(bar("timed"), None);
+    }
+
+    #[test]
+    fn counts_per_day() {
+        let h = 60 * MINUTE;
+        let bounds: Vec<i64> = (0..=4).map(|i| i * DAY).collect();
+        let counts = count_per_day(
+            &bounds,
+            &[
+                ev("a", 9 * h, 10 * h, false),
+                ev("b", 11 * h, 12 * h, false),
+                ev("overnight", DAY + 22 * h, 2 * DAY + 2 * h, false),
+                ev("allday", 2 * DAY, 4 * DAY, true),
+                ev("before", -2 * DAY, DAY + h, false),
+                ev("instant", 3 * DAY + h, 3 * DAY + h, false),
+                ev("ends-at-midnight", 23 * h, DAY, false),
+            ],
+        );
+        assert_eq!(counts, vec![4, 2, 2, 2]);
     }
 }

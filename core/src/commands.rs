@@ -167,6 +167,12 @@ pub async fn events_in_range(app: AppHandle, start: String, days: usize) -> CmdR
     actions::range(&app, &start, days).await
 }
 
+/// Events per day over up to 372 days, for Year view.
+#[tauri::command]
+pub async fn day_counts(app: AppHandle, start: String, days: usize) -> CmdResult<Vec<u32>> {
+    actions::day_counts(&app, &start, days).await
+}
+
 #[tauri::command]
 pub async fn event(app: AppHandle, id: String) -> CmdResult<Option<Event>> {
     actions::event(&app, &id).await

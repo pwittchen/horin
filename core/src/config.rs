@@ -86,7 +86,7 @@ impl Default for UiConfig {
 #[serde(default)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct ViewConfig {
-    /// "day" | "week" | "month"
+    /// "day" | "week" | "month" | "year"
     pub default_view: String,
     /// "system" | "monday" | "sunday" | "saturday"
     pub first_day_of_week: String,

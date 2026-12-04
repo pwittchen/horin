@@ -11,7 +11,6 @@ import {
   type Draft,
   type MainRequest,
   type Patch,
-  type RangeView,
   type Span,
   type ThemeFile,
   type View,
@@ -31,10 +30,12 @@ import { resizable, Sidebar } from "./sidebar";
 import {
   cacheKey,
   cached,
+  cachedYear,
   clearCache,
   el,
   period,
   remember,
+  rememberYear,
   state,
   step,
   typing,
@@ -67,6 +68,7 @@ import {
 import { showUpdateChecked, showUpdateFailed, type UpdateChecked, type UpdateFailed } from "./updates";
 import { MonthView } from "./views/month";
 import { TimeGrid, type GridHooks } from "./views/week";
+import { YearView } from "./views/year";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -149,8 +151,21 @@ const monthView = new MonthView({
   ...gridHooks,
   morePopover: (p) => (morePopover = p),
 });
+const yearView = new YearView({
+  ...gridHooks,
+  openMonth: (month) => {
+    state.anchor = startOfDay(month);
+    setView("month");
+  },
+  morePopover: (p) => (morePopover = p),
+});
 let morePopover: HTMLElement | null = null;
 let lastDismiss = 0;
+
+function closePopovers(): void {
+  monthView.closePopover();
+  yearView.closePopover();
+}
 
 /** Whether a click on empty grid space should only close what is open. */
 function dismissing(): boolean {
@@ -159,13 +174,26 @@ function dismissing(): boolean {
 }
 
 let renderSeq = 0;
-let shown: { key: string; range: RangeView } | null = null;
+let shownKey: string | null = null;
+
+/** Replays the slide animation when moving to another period. */
+function slide(dir: "next" | "prev" | undefined, fresh: boolean): void {
+  if (!dir || !fresh) return;
+  els.view.classList.remove("slide-next", "slide-prev");
+  void els.view.offsetWidth;
+  els.view.classList.add(`slide-${dir}`);
+}
 
 /** Draws the current period; fetches it from the core unless cached. */
 async function render(opts: { scroll?: boolean; slide?: "next" | "prev" } = {}): Promise<void> {
   if (!els.onboarding.hidden) return;
   const seq = ++renderSeq;
+  if (state.view !== "year") yearView.closePopover();
   const p = period(state.view, state.anchor);
+  if (state.view === "year") {
+    await renderYear(seq, p.first, p.days, opts.slide);
+    return;
+  }
   const key = cacheKey(p.first, p.days);
   let range = cached(key);
   if (!range) {
@@ -183,24 +211,47 @@ async function render(opts: { scroll?: boolean; slide?: "next" | "prev" } = {}):
   els.period.textContent =
     state.view === "month" ? periodTitle(state.anchor, state.anchor) : periodTitle(p.first, last);
   viewSwitch.value = state.view;
-  const fresh = shown?.key !== key;
-  shown = { key, range };
+  const fresh = shownKey !== key;
+  shownKey = key;
   if (state.view === "month") {
-    if (timeGrid.root.isConnected || !monthView.root.isConnected) els.view.replaceChildren(monthView.root);
+    if (!monthView.root.isConnected) els.view.replaceChildren(monthView.root);
     monthView.render(p, range, state.anchor);
   } else {
     if (!timeGrid.root.isConnected) els.view.replaceChildren(timeGrid.root);
     timeGrid.render(p, range, !!opts.scroll);
   }
-  if (opts.slide && fresh) {
-    const cls = `slide-${opts.slide}`;
-    els.view.classList.remove("slide-next", "slide-prev");
-    void els.view.offsetWidth;
-    els.view.classList.add(cls);
-  }
+  slide(opts.slide, fresh);
   // Month view shows the whole mini month anyway: only a day or week is shaded.
   const shade = state.view === "month" ? [p.first, p.first] : [p.first, addDays(p.first, p.days)];
   minimonth.follow(state.anchor, shade[0], shade[1]);
+  refreshDetails();
+  saveSession();
+}
+
+/** Year view: events per day over the whole year, as a heat map. */
+async function renderYear(seq: number, first: Date, days: number, dir?: "next" | "prev"): Promise<void> {
+  const year = first.getFullYear();
+  let counts = cachedYear(year);
+  if (!counts) {
+    try {
+      counts = await api.dayCounts(isoDate(first), days);
+    } catch (e) {
+      if (seq === renderSeq) toast(message(e));
+      return;
+    }
+    rememberYear(year, counts);
+  }
+  if (seq !== renderSeq) return;
+  state.events = new Map();
+  els.period.textContent = String(year);
+  viewSwitch.value = "year";
+  const key = `year:${year}`;
+  const fresh = shownKey !== key;
+  shownKey = key;
+  if (!yearView.root.isConnected) els.view.replaceChildren(yearView.root);
+  yearView.render(year, counts);
+  slide(dir, fresh);
+  minimonth.follow(state.anchor, first, first);
   refreshDetails();
   saveSession();
 }
@@ -257,7 +308,7 @@ function select(id: string | null): void {
   for (const node of els.view.querySelectorAll<HTMLElement>("[data-id]")) {
     node.classList.toggle("selected", node.dataset.id === id);
   }
-  monthView.closePopover();
+  closePopovers();
   refreshDetails();
   if (id) document.body.focus();
 }
@@ -339,7 +390,10 @@ function newEvent(): void {
   const shownToday = [...Array(p.days).keys()].some((i) => sameDay(addDays(p.first, i), now));
   let start = nextHalfHour(state.now);
   if (!shownToday) {
-    const first = state.view === "month" ? new Date(state.anchor.getFullYear(), state.anchor.getMonth(), 1) : p.first;
+    const first =
+      state.view === "month" || state.view === "year"
+        ? new Date(state.anchor.getFullYear(), state.anchor.getMonth(), 1)
+        : p.first;
     start = startOfDay(first).getTime() + 9 * 3_600_000;
   }
   const end = start + (state.cfg.events.default_duration || 30) * 60_000;
@@ -481,6 +535,7 @@ const viewSwitch = new Dropdown(
     ["day", "Day", "D"],
     ["week", "Week", "W"],
     ["month", "Month", "M"],
+    ["year", "Year", "Y"],
   ],
   (v) => setView(v as View),
 );
@@ -511,7 +566,7 @@ function idleView(): HTMLElement[] {
     ["New event", ["C"]],
     ["Go to today", ["T"]],
     ["Go to date", ["G"]],
-    ["Day · Week · Month", ["D", "W", "M"]],
+    ["Day · Week · Month · Year", ["D", "W", "M", "Y"]],
     ["Previous · next", ["K", "J"]],
     ["Toggle sidebar", ["⌘", "\\"]],
     ["Toggle right pane", ["⌘", "⌥", "\\"]],
@@ -601,6 +656,7 @@ function commandItems(): PaletteItem[] {
     ["view-day", "Day View", "D"],
     ["view-week", "Week View", "W"],
     ["view-month", "Month View", "M"],
+    ["view-year", "Year View", "Y"],
     ["sidebar", "Toggle Sidebar", "⌘\\"],
     ["details", "Toggle Details", "⌘⌥\\"],
     ["add-time-zone", "Add Time Zone…"],
@@ -806,6 +862,9 @@ function command(id: string): void {
     case "view-month":
       setView("month");
       break;
+    case "view-year":
+      setView("year");
+      break;
     case "sidebar":
     case "toggle-sidebar":
       settings_change((c) => (c.ui.sidebar_visible = !c.ui.sidebar_visible));
@@ -888,7 +947,7 @@ function command(id: string): void {
 
 let zoomTimer: number | undefined;
 function zoom(by: number): void {
-  if (state.view === "month") return;
+  if (state.view === "month" || state.view === "year") return;
   const current = state.cfg.view.hour_height;
   const next = by === 0 ? 48 : Math.max(32, Math.min(96, current + by));
   if (next === current) return;
@@ -913,7 +972,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     if (morePopover) {
-      monthView.closePopover();
+      closePopovers();
       return;
     }
     if (typing()) {
@@ -944,6 +1003,7 @@ document.addEventListener("keydown", (e) => {
     d: "view-day",
     w: "view-week",
     m: "view-month",
+    y: "view-year",
     g: "goto",
   };
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -966,7 +1026,7 @@ document.addEventListener(
   "pointerdown",
   (e) => {
     if (morePopover && !morePopover.contains(e.target as Node)) {
-      monthView.closePopover();
+      closePopovers();
       lastDismiss = performance.now();
     }
   },
@@ -1173,7 +1233,7 @@ async function boot(): Promise<void> {
   applyConfig(b.config, null);
   applyTheme();
   const last = b.config.session.last_view;
-  state.view = last === "day" || last === "week" || last === "month" ? last : b.config.view.default_view;
+  state.view = last === "day" || last === "week" || last === "month" || last === "year" ? last : b.config.view.default_view;
   state.anchor = startOfDay(new Date());
 
   const ok = b.access === "granted" ? await checkAccess() : (showOnboarding(b.access, true), false);

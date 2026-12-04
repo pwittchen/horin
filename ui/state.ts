@@ -44,6 +44,11 @@ export function period(view: View, anchor: Date): Period {
       const shown = [...Array(42).keys()];
       return { first, days: 42, shown };
     }
+    case "year": {
+      const first = new Date(anchor.getFullYear(), 0, 1);
+      const days = Math.round((new Date(anchor.getFullYear() + 1, 0, 1).getTime() - first.getTime()) / 86_400_000);
+      return { first, days, shown: [...Array(days).keys()] };
+    }
   }
 }
 
@@ -56,11 +61,15 @@ export function step(view: View, anchor: Date, by: number): Date {
       return addDays(anchor, 7 * by);
     case "month":
       return addMonths(startOfMonth(anchor), by);
+    case "year":
+      return new Date(anchor.getFullYear() + by, 0, 1);
   }
 }
 
 /** Ranges fetched from the core, newest last; dropped on any calendar change. */
 const cache = new Map<string, RangeView>();
+/** Year view's events per day, by year; dropped with the range cache. */
+const yearCache = new Map<number, number[]>();
 const CACHE_SIZE = 12;
 
 export function cacheKey(first: Date, days: number): string {
@@ -83,6 +92,16 @@ export function remember(key: string, view: RangeView): void {
 
 export function clearCache(): void {
   cache.clear();
+  yearCache.clear();
+}
+
+export function cachedYear(year: number): number[] | undefined {
+  return yearCache.get(year);
+}
+
+export function rememberYear(year: number, counts: number[]): void {
+  yearCache.set(year, counts);
+  while (yearCache.size > 4) yearCache.delete(yearCache.keys().next().value!);
 }
 
 /** Writable calendars, for the calendar pickers. */
