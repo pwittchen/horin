@@ -89,11 +89,39 @@ const els = {
 // ---- toast ----
 
 let toastTimer: number | undefined;
-function toast(text: string): void {
+function toast(text: string, corner = false): void {
   els.toast.textContent = text;
+  els.toast.classList.toggle("corner", corner);
   els.toast.classList.add("visible");
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => els.toast.classList.remove("visible"), 4000);
+}
+
+// ---- refresh ----
+
+let refreshing = false;
+
+/** Reloads accounts and events; the titlebar icon spins meanwhile, then a toast says so. */
+async function refresh(): Promise<void> {
+  if (refreshing) return;
+  refreshing = true;
+  const btn = $("btn-refresh");
+  btn.classList.add("spinning");
+  // A refresh can be instant: spin for at least one turn so it's seen.
+  const turn = new Promise((r) => window.setTimeout(r, 600));
+  try {
+    clearCache();
+    await api.refresh();
+    await loadAccounts();
+    await render();
+    await turn;
+    toast("Calendar refreshed", true);
+  } catch (e) {
+    toast(message(e));
+  } finally {
+    btn.classList.remove("spinning");
+    refreshing = false;
+  }
 }
 
 // ---- theme ----
@@ -889,8 +917,7 @@ function command(id: string): void {
       settings_change((c) => (c.ui.details_visible = !c.ui.details_visible));
       break;
     case "refresh":
-      clearCache();
-      void api.refresh().then(() => loadAccounts()).then(() => render());
+      void refresh();
       break;
     case "theme":
       void themePalette();
@@ -1082,6 +1109,8 @@ function setupChrome(): void {
   set("btn-prev", icons.chevronLeft, () => go(-1));
   set("btn-next", icons.chevronRight, () => go(1));
   $("btn-today").addEventListener("click", today);
+  set("btn-refresh", icons.refresh, () => command("refresh"));
+  $("btn-refresh").append("Refresh", el("kbd", "", "⌘R"));
   set("btn-search", icons.search, () => command("palette"));
   set("btn-new", icons.compose, () => command("new"));
   set("btn-find", icons.search, () => command("palette"));

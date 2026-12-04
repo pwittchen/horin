@@ -319,7 +319,37 @@ body.no-sidebar #titlebar {
   flex: 1;
 }
 
+.refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 8px;
+}
+
+.refresh-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.refresh-btn.spinning svg {
+  animation: refresh-spin 0.6s linear infinite;
+}
+
+@keyframes refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh-btn.spinning svg {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
 .search-field kbd,
+.refresh-btn kbd,
 .shortcut kbd {
   display: inline-flex;
   align-items: center;
@@ -2709,6 +2739,17 @@ textarea.d-input {
 #toast.visible {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* Quiet confirmations (e.g. "Calendar refreshed") sit in the lower right corner. */
+#toast.corner {
+  left: auto;
+  right: 20px;
+  transform: translateY(4px);
+}
+
+#toast.corner.visible {
+  transform: none;
 }
 
 /* ---- command palette (⌘K), as in kayet ---- */
