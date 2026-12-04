@@ -225,8 +225,8 @@ The layout follows Notion Calendar. Three regions, left to right:
   matches IANA zones by city, region or name ("tokyo", "buenos", "europe/lis"), plus well-known
   cities that share another city's zone ("San Francisco" → `America/Los_Angeles`, saved as
   `"San Francisco=America/Los_Angeles"` and shown by that name), `↑ ↓` pick, `↵`
-  adds, `Esc` cancels. Each row shows the city, its difference from local time ("+8h",
-  "−5h 30m", "Same time") with "Tomorrow"/"Yesterday" when its date differs, and its current
+  adds, `Esc` cancels. Each row shows the city, a sun or moon (day is 06:00–17:59 there),
+  its difference from local time ("+8h", "−5h 30m", "Same time") with "Tomorrow"/"Yesterday" when its date differs, and its current
   time in the user's time format, updated each minute. Hovering a row shows `×` to remove it;
   right-click offers `Move Up`, `Move Down`, `Remove`. With no clocks, only the heading shows,
   and its `+` appears on hover.

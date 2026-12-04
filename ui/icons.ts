@@ -33,6 +33,8 @@ export const icons = {
   notes: svg('<path d="M3.5 4h9M3.5 7h9M3.5 10h6"/>'),
   video: svg('<rect x="1.75" y="4" width="9" height="8" rx="1.5"/><path d="M10.75 7l3.5-2v6l-3.5-2"/>'),
   calendar: svg('<rect x="2.5" y="3" width="11" height="10.5" rx="2"/><path d="M2.5 6.5h11M5.5 1.75v2.5M10.5 1.75v2.5"/>'),
+  sun: svg('<circle cx="8" cy="8" r="2.75"/><path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M3.6 12.4l1.05-1.05M11.35 4.65l1.05-1.05"/>'),
+  moon: svg('<path d="M13.25 9.5A5.5 5.5 0 1 1 6.5 2.75a4.25 4.25 0 0 0 6.75 6.75z"/>'),
   clock: svg('<circle cx="8" cy="8" r="5.75"/><path d="M8 5v3l2 1.5"/>'),
   close: svg('<path d="M4 4l8 8M12 4l-8 8"/>'),
   check: svg('<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>'),

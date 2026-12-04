@@ -692,6 +692,18 @@ body.no-sidebar #titlebar {
   color: var(--text-muted);
 }
 
+.clock-phase {
+  flex: none;
+  display: inline-flex;
+  margin-right: -2px;
+  color: var(--text-muted);
+}
+
+.clock-phase svg {
+  width: 13px;
+  height: 13px;
+}
+
 .clock-time {
   flex: none;
   font-size: 13px;

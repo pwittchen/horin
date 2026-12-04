@@ -4,7 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) })
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
 import type { CalEvent, Config } from "./api";
-import { cityName, dayHint, formatOffset, offsetFromLocal, searchZones, timeIn, validZone, zoneOf } from "./clocks";
+import { cityName, dayHint, formatOffset, isDaytime, offsetFromLocal, searchZones, timeIn, validZone, zoneOf } from "./clocks";
 import { changelogStartupAction, isNewerVersion, renderMarkdown } from "./about";
 import { handleMenu, showMenu } from "./context";
 import { alertLabel, initials } from "./details";
@@ -202,6 +202,15 @@ describe("world clocks", () => {
     expect(offsetFromLocal(ms, "Asia/Tokyo")).toBe(540 - local);
     expect(offsetFromLocal(ms, "Asia/Kolkata")).toBe(330 - local);
     expect(dayHint(ms, Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("");
+  });
+
+  it("tells day from night", () => {
+    expect(isDaytime(Date.UTC(2026, 0, 15, 12, 0), "UTC")).toBe(true);
+    expect(isDaytime(Date.UTC(2026, 0, 15, 6, 0), "UTC")).toBe(true);
+    expect(isDaytime(Date.UTC(2026, 0, 15, 17, 59), "UTC")).toBe(true);
+    expect(isDaytime(Date.UTC(2026, 0, 15, 18, 0), "UTC")).toBe(false);
+    expect(isDaytime(Date.UTC(2026, 0, 15, 23, 30), "Asia/Tokyo")).toBe(true);
+    expect(isDaytime(Date.UTC(2026, 0, 15, 12, 0), "San Francisco=America/Los_Angeles")).toBe(false);
   });
 
   it("searches zones by city first", () => {

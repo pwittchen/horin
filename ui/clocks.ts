@@ -146,6 +146,13 @@ export function timeIn(ms: number, zone: string): string {
   return `${w.h % 12 || 12}:${mm} ${w.h < 12 ? "AM" : "PM"}`;
 }
 
+/** Whether it's daytime (06:00–17:59) at `ms` in `zone`. Without the city's coordinates the
+ *  hour stands in for sunrise and sunset. */
+export function isDaytime(ms: number, zone: string): boolean {
+  const h = wallClock(ms, zone).h;
+  return h >= 6 && h < 18;
+}
+
 /** "Tomorrow" / "Yesterday" when the zone's date differs from the local one, else "". */
 export function dayHint(ms: number, zone: string): string {
   const w = wallClock(ms, zone);
@@ -223,7 +230,11 @@ export class Clocks {
       remove.title = "Remove";
       remove.setAttribute("aria-label", `Remove ${cityName(zone)}`);
       remove.addEventListener("click", () => this.save(this.zones.filter((z) => z !== zone)));
-      row.append(name, el("span", "clock-time tabular", timeIn(now, zone)), remove);
+      const day = isDaytime(now, zone);
+      const phase = el("span", day ? "clock-phase day" : "clock-phase night");
+      phase.innerHTML = day ? icons.sun : icons.moon;
+      phase.title = day ? "Day" : "Night";
+      row.append(name, phase, el("span", "clock-time tabular", timeIn(now, zone)), remove);
       row.addEventListener("contextmenu", (e) => {
         e.preventDefault();
         showMenu([
