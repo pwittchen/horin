@@ -85,6 +85,26 @@ export function isWeekend(d: Date): boolean {
   return d.getDay() === 0 || d.getDay() === 6;
 }
 
+/** The heading an upcoming event starting at `start` falls under, seen from `now`: "Today",
+ *  "Tomorrow", "This weekend", "Later this week", "Next week", "Later this month" or "Later".
+ *  An event already under way counts as today. The weekend is the coming Saturday and Sunday
+ *  (just Sunday on a Sunday); weeks start on `prefs.firstDay`. */
+export function upcomingGroup(start: number, now: number): string {
+  const today = startOfDay(now);
+  const day = startOfDay(Math.max(start, now));
+  const days = Math.round((day.getTime() - today.getTime()) / DAY);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  const dow = today.getDay();
+  const weekend = dow === 0 ? today : addDays(today, 6 - dow);
+  if (day >= weekend && day < addDays(weekend, dow === 0 ? 1 : 2)) return "This weekend";
+  const nextWeek = addDays(startOfWeek(today), 7);
+  if (day < nextWeek) return "Later this week";
+  if (day < addDays(nextWeek, 7)) return "Next week";
+  if (day.getFullYear() === today.getFullYear() && day.getMonth() === today.getMonth()) return "Later this month";
+  return "Later";
+}
+
 /** `YYYY-MM-DD` */
 export function isoDate(d: Date | number): string {
   const x = new Date(d);

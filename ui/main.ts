@@ -64,6 +64,7 @@ import {
   periodTitle,
   sameDay,
   startOfDay,
+  upcomingGroup,
 } from "./time";
 import { showUpdateChecked, showUpdateFailed, type UpdateChecked, type UpdateFailed } from "./updates";
 import { MonthView } from "./views/month";
@@ -550,11 +551,19 @@ function idleView(): HTMLElement[] {
     .slice(0, 6);
   if (upcoming.length) {
     out.push(el("h3", "pane-heading", "Upcoming"));
+    const grouped = state.cfg.ui.group_upcoming;
+    let group = "";
     for (const e of upcoming) {
+      const g = grouped ? upcomingGroup(e.start, state.now) : "";
+      if (g !== group) out.push(el("div", "pane-group", (group = g)));
       const row = el("button", "pane-event");
       row.type = "button";
       row.style.setProperty("--cal", e.color);
-      const when = e.all_day ? formatDay(e.start) : `${formatDay(e.start)} · ${formatTime(e.start)}`;
+      // Under "Today" or "Tomorrow" the date would only repeat the heading.
+      const dateless = g === "Today" || g === "Tomorrow";
+      const when = e.all_day
+        ? dateless ? "All day" : formatDay(e.start)
+        : dateless ? formatTime(e.start) : `${formatDay(e.start)} · ${formatTime(e.start)}`;
       row.append(el("span", "pane-bar"), el("span", "pane-title", e.title || "(No title)"), el("span", "when", when));
       row.addEventListener("click", () => select(e.id));
       out.push(row);
@@ -1096,7 +1105,7 @@ function applyConfig(cfg: Config, previous: Config | null): void {
   $("btn-sidebar").hidden = cfg.ui.sidebar_visible;
   $("btn-details").hidden = cfg.ui.details_visible;
   els.details.hidden = !cfg.ui.details_visible;
-  if (cfg.ui.details_visible && previous && (!previous.ui.details_visible || previous.ui.show_upcoming !== cfg.ui.show_upcoming)) {
+  if (cfg.ui.details_visible && previous && (!previous.ui.details_visible || previous.ui.show_upcoming !== cfg.ui.show_upcoming || previous.ui.group_upcoming !== cfg.ui.group_upcoming)) {
     refreshDetails();
   }
   clocks.render();

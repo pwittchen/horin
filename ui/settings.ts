@@ -187,6 +187,11 @@ export class Settings {
         (c) => c.ui.show_upcoming,
         (c, v) => (c.ui.show_upcoming = v),
       ),
+      this.toggle(
+        "Group upcoming events by day",
+        (c) => c.ui.group_upcoming,
+        (c, v) => (c.ui.group_upcoming = v),
+      ),
       this.number("Hour height (px)", { min: 32, max: 96, step: 4 }, (c) => c.view.hour_height, (c, v) => (c.view.hour_height = v)),
       this.fileNote(),
     ];

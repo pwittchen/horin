@@ -10,6 +10,7 @@ import {
   periodTitle,
   prefs,
   relative,
+  upcomingGroup,
   snap,
   startOfWeek,
   weekNumber,
@@ -108,5 +109,43 @@ describe("formatting", () => {
     const d = new Date(2026, 11, 3, 9, 10);
     expect(new Date(nextHalfHour(d.getTime())).getMinutes()).toBe(30);
     prefs.hour12 = false;
+  });
+});
+
+describe("upcoming groups", () => {
+  const at = (d: number, h = 12, m = 0, mo = 11, y = 2026) => new Date(y, mo, d, h, m).getTime();
+
+  it("groups from a Wednesday, weeks starting Monday", () => {
+    prefs.firstDay = 1;
+    const now = at(2, 10); // Wed, Dec 2
+    const g = (start: number) => upcomingGroup(start, now);
+    expect(g(at(2, 9))).toBe("Today"); // already under way
+    expect(g(at(2, 23, 59))).toBe("Today");
+    expect(g(at(3, 0))).toBe("Tomorrow");
+    expect(g(at(4))).toBe("Later this week");
+    expect(g(at(5))).toBe("This weekend");
+    expect(g(at(6, 23))).toBe("This weekend");
+    expect(g(at(7, 0))).toBe("Next week");
+    expect(g(at(13))).toBe("Next week");
+    expect(g(at(14))).toBe("Later this month");
+    expect(g(at(31))).toBe("Later this month");
+    expect(g(at(2, 12, 0, 0, 2027))).toBe("Later");
+  });
+
+  it("follows the first day of the week", () => {
+    prefs.firstDay = 0;
+    const g = (start: number) => upcomingGroup(start, at(2, 10));
+    expect(g(at(6))).toBe("This weekend");
+    expect(g(at(12))).toBe("Next week");
+    expect(g(at(13))).toBe("Later this month");
+    prefs.firstDay = 1;
+  });
+
+  it("treats the weekend as under way on Saturday and Sunday", () => {
+    prefs.firstDay = 1;
+    expect(upcomingGroup(at(6), at(5, 10))).toBe("Tomorrow");
+    expect(upcomingGroup(at(7), at(5, 10))).toBe("Next week");
+    expect(upcomingGroup(at(8), at(6, 10))).toBe("Next week");
+    expect(upcomingGroup(at(12), at(6, 10))).toBe("Next week");
   });
 });

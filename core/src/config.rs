@@ -54,6 +54,7 @@ pub enum Mode {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct UiConfig {
     /// "horin" (built-in) or the name of a theme file.
     pub theme: String,
@@ -64,6 +65,8 @@ pub struct UiConfig {
     pub details_visible: bool,
     /// The upcoming events in the right pane while no event is selected.
     pub show_upcoming: bool,
+    /// Headings in the upcoming list: Today, Tomorrow, This weekend, Later this week, ...
+    pub group_upcoming: bool,
     /// IANA time zones shown as clocks in the sidebar, in order (e.g. `America/New_York`).
     pub time_zones: Vec<String>,
 }
@@ -77,6 +80,7 @@ impl Default for UiConfig {
             sidebar_width: 232,
             details_visible: true,
             show_upcoming: true,
+            group_upcoming: true,
             time_zones: Vec::new(),
         }
     }

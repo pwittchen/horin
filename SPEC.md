@@ -184,7 +184,9 @@ The layout follows Notion Calendar. Three regions, left to right:
 2. **Calendar grid** (always present).
 3. **Right pane** (shown by default, toggle `⌘⌥\`, `[ui] details_visible`): the selected
    event's details. With no event selected it shows the upcoming events (unless `[ui] show_upcoming = false`)
-   and useful shortcuts.
+   and useful shortcuts. The upcoming events sit under headings (unless `[ui] group_upcoming = false`):
+   Today, Tomorrow, This weekend (the coming Saturday and Sunday), Later this week, Next week,
+   Later this month, Later; under Today and Tomorrow a row shows only the time.
    `Esc` deselects.
 
 ### 5.1 Window chrome
@@ -540,6 +542,7 @@ sidebar_visible = true
 sidebar_width = 232
 details_visible = true        # the right pane (event details)
 show_upcoming = true          # upcoming events in the right pane when no event is selected
+group_upcoming = true         # group them under Today, Tomorrow, This weekend, Next week, ...
 time_zones = []               # world clocks in the sidebar, e.g. ["America/New_York", "San Francisco=America/Los_Angeles"]
 
 [view]
