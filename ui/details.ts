@@ -8,6 +8,7 @@ export { alertLabel };
 import { Dropdown } from "./dropdown";
 import { googleCalendarUrl } from "./google";
 import { icons, statusIcon } from "./icons";
+import { attachPlaces } from "./places";
 import { el, state, writableCalendars } from "./state";
 import { atMinutes, formatTime, whenLines, isoDate, parseIsoDate, parseTime, startOfDay } from "./time";
 
@@ -293,6 +294,8 @@ export class Details {
     i.value = value;
     i.placeholder = placeholder;
     i.spellcheck = false;
+    // Before the handlers below, so its keys (Enter, Esc) work its list first.
+    if (key === "location") attachPlaces(i, () => i.blur());
     i.addEventListener("keydown", (k) => {
       if (k.key === "Enter") i.blur();
       if (k.key === "Escape") {

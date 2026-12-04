@@ -5,6 +5,7 @@ import type { Draft, Repeat } from "./api";
 import { AlertsEditor, defaultAlerts } from "./alerts";
 import { Dropdown, type DropdownOption } from "./dropdown";
 import { icons } from "./icons";
+import { attachPlaces } from "./places";
 import { el, state, writableCalendars } from "./state";
 import { addDays, atMinutes, formatTime, isoDate, parseDate, parseTime, startOfDay, weekdayShort } from "./time";
 
@@ -145,6 +146,7 @@ export class CreatePopover {
     // ---- details ----
     const location = input("input grow", "");
     location.placeholder = "Add location";
+    attachPlaces(location);
     const url = input("input grow", "");
     url.placeholder = "Add URL or meeting link";
     const notes = el("textarea", "input grow");

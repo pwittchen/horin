@@ -3134,3 +3134,24 @@ html.mb body {
 .d-edit-row .input.time {
   width: 120px;
 }
+
+/* ---- place suggestions (location fields) ---- */
+
+.places-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-right: 10px;
+  cursor: default;
+}
+
+.places-list .place-name,
+.places-list .place-address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.places-list .place-address {
+  font-size: 11px;
+  color: var(--text-muted);
+}

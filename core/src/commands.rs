@@ -313,6 +313,12 @@ pub async fn open_location(location: String) -> CmdResult<()> {
     open(&format!("maps://?q={}", percent_encode(location.trim())))
 }
 
+/// Places matching what is typed in a location field (Apple Maps, no API key).
+#[tauri::command]
+pub async fn search_places(app: AppHandle, query: String) -> CmdResult<Vec<crate::places::Place>> {
+    crate::places::search(&app, &query).await
+}
+
 /// Opens the event in Calendar.app (`ical://`), falling back to showing its day there.
 #[tauri::command]
 pub async fn open_in_calendar(app: AppHandle, id: String) -> CmdResult<()> {

@@ -17,6 +17,7 @@ mod menubar;
 mod model;
 mod next_event;
 mod notify;
+mod places;
 mod search;
 mod state;
 mod themes;
@@ -110,6 +111,7 @@ fn main() {
             commands::open_url,
             commands::join,
             commands::open_location,
+            commands::search_places,
             commands::open_in_calendar,
             commands::open_system_settings,
             commands::get_config,

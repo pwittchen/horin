@@ -106,6 +106,12 @@ export interface CalEvent {
   time_zone: string;
 }
 
+/** A place suggested for a location field (name, and its address unless the name is one). */
+export interface Place {
+  name: string;
+  address: string;
+}
+
 export interface Draft {
   title: string;
   start: number;
@@ -246,6 +252,7 @@ export const api = {
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   join: (url: string) => invoke<void>("join", { url }),
   openLocation: (location: string) => invoke<void>("open_location", { location }),
+  searchPlaces: (query: string) => invoke<Place[]>("search_places", { query }),
   openInCalendar: (id: string) => invoke<void>("open_in_calendar", { id }),
   openSystemSettings: (pane: "privacy" | "accounts") => invoke<void>("open_system_settings", { pane }),
   getConfig: () => invoke<Config>("get_config"),

@@ -33,6 +33,7 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = ["
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
 security-framework = "3"
 mac-notification-sys = "0.6"
+objc2-map-kit = { version = "0.3", default-features = false, features = ["std", "block2", "MKLocalSearch", "MKLocalSearchRequest", "MKLocalSearchResponse", "MKMapItem", "MKPlacemark", "MKTypes"] }
 
 [dev-dependencies]
 tempfile = "3"
