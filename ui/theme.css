@@ -1979,7 +1979,8 @@ textarea.d-input {
 #onboarding {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  /* Above the calendar and its popovers (35), below the palette (40), panels and dialogs. */
+  z-index: 38;
   display: flex;
   align-items: center;
   justify-content: center;
