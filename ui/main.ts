@@ -973,6 +973,8 @@ function zoom(by: number): void {
 
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || palette.isOpen || settings.open || about.open || whatsNew.open) return;
+  // The welcome screen covers the calendar, so its shortcuts have nothing to act on.
+  if (!els.onboarding.hidden) return;
   if (document.querySelector(".sheet-scrim")) return;
   const meta = e.metaKey || e.ctrlKey;
   if (create.open) {
@@ -1145,6 +1147,7 @@ async function checkAccess(): Promise<boolean> {
   if (info.access === "granted" && info.has_calendars) {
     if (!els.onboarding.hidden) {
       els.onboarding.hidden = true;
+      void api.setCalendarMenu(true).catch(() => {});
       await loadAccounts();
       await render({ scroll: true });
     }
@@ -1209,6 +1212,7 @@ function showOnboarding(access: Access, hasCalendars: boolean, blocked = false):
   box.append(logo, el("h1", "", title), el("p", "", text), buttons);
   els.onboarding.replaceChildren(box);
   els.onboarding.hidden = false;
+  void api.setCalendarMenu(false).catch(() => {});
 }
 
 // ---- requests from the menu bar / MCP ----

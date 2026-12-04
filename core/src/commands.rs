@@ -70,6 +70,12 @@ pub fn take_pending(state: State<'_, AppState>) -> Vec<MainRequest> {
     std::mem::take(&mut *lock(&state.pending))
 }
 
+/// Turns the app menu's calendar items off while the welcome screen is shown, on after it.
+#[tauri::command]
+pub fn set_calendar_menu(app: AppHandle, enabled: bool) -> CmdResult<()> {
+    crate::menu::set_calendar_items_enabled(&app, enabled).map_err(err)
+}
+
 #[derive(Serialize)]
 pub struct AccessInfo {
     access: Access,

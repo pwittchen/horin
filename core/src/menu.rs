@@ -4,6 +4,52 @@
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
 
+/// Items that need the calendar UI: off while the welcome screen asks for Calendar access.
+const CALENDAR_ITEMS: &[&str] = &[
+    "new-event",
+    "undo",
+    "redo",
+    "delete-event",
+    "duplicate-event",
+    "join",
+    "view-day",
+    "view-week",
+    "view-month",
+    "view-year",
+    "toggle-sidebar",
+    "toggle-details",
+    "palette",
+    "zoom-in",
+    "zoom-out",
+    "zoom-reset",
+    "refresh",
+    "today",
+    "prev",
+    "next",
+    "go-to-date",
+];
+
+/// Turns the calendar items of the app menu on or off.
+pub fn set_calendar_items_enabled<R: Runtime>(
+    app: &AppHandle<R>,
+    enabled: bool,
+) -> tauri::Result<()> {
+    let Some(menu) = app.menu() else {
+        return Ok(());
+    };
+    for kind in menu.items()? {
+        let Some(sub) = kind.as_submenu() else {
+            continue;
+        };
+        for id in CALENDAR_ITEMS {
+            if let Some(item) = sub.get(*id).and_then(|k| k.as_menuitem().cloned()) {
+                item.set_enabled(enabled)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn item<R: Runtime>(
     app: &AppHandle<R>,
     id: &str,

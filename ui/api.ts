@@ -234,6 +234,7 @@ export const api = {
   takePending: () => invoke<MainRequest[]>("take_pending"),
   accessStatus: () => invoke<AccessInfo>("access_status"),
   requestAccess: () => invoke<Access>("request_access"),
+  setCalendarMenu: (enabled: boolean) => invoke<void>("set_calendar_menu", { enabled }),
   listAccounts: () => invoke<Account[]>("list_accounts"),
   setCalendarVisible: (id: string, visible: boolean) => invoke<void>("set_calendar_visible", { id, visible }),
   setVisibleOnly: (all: string[], visible: string[]) => invoke<void>("set_visible_only", { all, visible }),

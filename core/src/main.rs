@@ -93,6 +93,7 @@ fn main() {
             commands::take_pending,
             commands::access_status,
             commands::request_access,
+            commands::set_calendar_menu,
             commands::list_accounts,
             commands::set_calendar_visible,
             commands::set_visible_only,
