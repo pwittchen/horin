@@ -2111,6 +2111,16 @@ textarea.d-input {
   background: color-mix(in srgb, var(--text) 85%, var(--bg));
 }
 
+.sheet-button.danger {
+  color: #fff;
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.sheet-button.danger:hover {
+  background: color-mix(in srgb, var(--danger) 85%, #000);
+}
+
 .panel {
   display: flex;
   flex-direction: column;

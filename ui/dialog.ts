@@ -8,7 +8,7 @@ export interface DialogButton<T> {
   primary?: boolean;
   /** Set apart on the left, like Don't Save in a macOS alert. */
   leading?: boolean;
-  /** Destructive (Delete): drawn in dimmed red instead of the primary style. */
+  /** Destructive (Delete): drawn in solid red instead of the primary style. */
   danger?: boolean;
 }
 
@@ -103,7 +103,7 @@ export function askSpan(verb: string): Promise<"this" | "future" | null> {
     buttons: [
       { label: "Cancel", value: null, leading: true },
       { label: "This and Following Events", value: "future" },
-      { label: "This Event", value: "this", primary: true },
+      { label: "This Event", value: "this", primary: true, danger: verb === "Delete" },
     ],
     cancel: null,
   });
