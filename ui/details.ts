@@ -9,7 +9,7 @@ import { Dropdown } from "./dropdown";
 import { googleCalendarUrl } from "./google";
 import { icons, statusIcon } from "./icons";
 import { el, state, writableCalendars } from "./state";
-import { atMinutes, formatTime, whenLines, isoDate, minutesOfDay, parseIsoDate, parseTime, startOfDay } from "./time";
+import { atMinutes, formatTime, whenLines, isoDate, parseIsoDate, parseTime, startOfDay } from "./time";
 
 export interface DetailsHooks {
   /** What the pane shows with no event: up next, shortcuts. */
@@ -184,10 +184,17 @@ export class Details {
           if (s !== cur.start || en.getTime() !== cur.end || patch.all_day) void this.hooks.update(cur, patch);
           return;
         }
-        const sm = parseTime(start.value) ?? (cur.all_day ? 9 * 60 : minutesOfDay(cur.start));
-        let em = parseTime(end.value) ?? sm + (state.cfg.events.default_duration || 30);
-        start.classList.toggle("invalid", parseTime(start.value) === null && !cur.all_day);
-        end.classList.toggle("invalid", parseTime(end.value) === null && !cur.all_day);
+        const typedStart = parseTime(start.value);
+        const typedEnd = parseTime(end.value);
+        // An all-day event turning timed may leave the times blank; typed garbage isn't saved.
+        const badStart = typedStart === null && !(cur.all_day && !start.value.trim());
+        const badEnd = typedEnd === null && !(cur.all_day && !end.value.trim());
+        start.classList.toggle("invalid", badStart);
+        end.classList.toggle("invalid", badEnd);
+        if (badStart || badEnd) return;
+        const sm = typedStart ?? 9 * 60;
+        let em = typedEnd ?? sm + (state.cfg.events.default_duration || 30);
+        // An end at or before the start runs past midnight.
         if (em <= sm) em += 24 * 60;
         const s = atMinutes(day, sm);
         const en = atMinutes(day, em);

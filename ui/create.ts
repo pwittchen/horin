@@ -234,7 +234,15 @@ export class CreatePopover {
         return null;
       }
       const freq = repeat.value as Repeat["freq"];
-      const untilDay = until.value.trim() ? parseDate(until.value) : null;
+      let untilDay: Date | null = null;
+      if (freq !== "never" && until.value.trim()) {
+        untilDay = parseDate(until.value);
+        // The series' last day must parse and can't precede its first.
+        const ok = untilDay !== null && untilDay.getTime() >= startOfDay(s).getTime();
+        until.classList.toggle("invalid", !ok);
+        if (!ok) return null;
+      }
+      until.classList.remove("invalid");
       return {
         title: title.value.trim(),
         start: s,
