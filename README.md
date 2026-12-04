@@ -14,14 +14,21 @@
 
 Requires macOS 14 or newer, on Apple Silicon or Intel.
 
-Download `horin-macos-aarch64.dmg` (Apple Silicon) or `horin-macos-x86_64.dmg` (Intel) from the
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask pwittchen/tap/horin
+```
+
+Or download `horin-macos-aarch64.dmg` (Apple Silicon) or `horin-macos-x86_64.dmg` (Intel) from the
 [latest release](https://github.com/pwittchen/horin/releases/latest) and drag horin into
 Applications.
 
 ## Update
 
 horin checks GitHub Releases for a new version shortly after launch and once a day, and offers
-to install it. `Check for Updates…` in the app menu checks right away.
+to install it. `Check for Updates…` in the app menu checks right away. If you installed it with Homebrew,
+`brew upgrade --greedy` updates it too.
 
 ## Features
 
