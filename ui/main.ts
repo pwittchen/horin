@@ -1,0 +1,1239 @@
+// horin's main window: boot, theme, views, selection, editing, the palette and shortcuts.
+
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  api,
+  message,
+  on,
+  type Access,
+  type CalEvent,
+  type Config,
+  type Draft,
+  type MainRequest,
+  type Patch,
+  type RangeView,
+  type Span,
+  type ThemeFile,
+  type View,
+} from "./api";
+import { About, changelogStartupAction, WhatsNew } from "./about";
+import { handleMenu, showMenu } from "./context";
+import { CreatePopover } from "./create";
+import { Dropdown } from "./dropdown";
+import { Details } from "./details";
+import { askSpan, confirm, notify } from "./dialog";
+import { icons } from "./icons";
+import { MiniMonth } from "./minimonth";
+import { Palette, type PaletteItem } from "./palette";
+import { STYLES, Settings } from "./settings";
+import { Clocks } from "./clocks";
+import { resizable, Sidebar } from "./sidebar";
+import {
+  cacheKey,
+  cached,
+  clearCache,
+  el,
+  period,
+  remember,
+  state,
+  step,
+  typing,
+  writableCalendars,
+} from "./state";
+import {
+  applyThemeColors,
+  clearThemeColors,
+  effectiveMode,
+  migrateLegacyTheme,
+  modeItems,
+  onlyVariant,
+  pickSection,
+  themeItems,
+} from "./theme";
+import {
+  addDays,
+  applyPrefs,
+  formatDay,
+  formatTime,
+  formatWhen,
+  isoDate,
+  nextHalfHour,
+  parseDate,
+  parseIsoDate,
+  periodTitle,
+  sameDay,
+  startOfDay,
+} from "./time";
+import { showUpdateChecked, showUpdateFailed, type UpdateChecked, type UpdateFailed } from "./updates";
+import { MonthView } from "./views/month";
+import { TimeGrid, type GridHooks } from "./views/week";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const els = {
+  app: $("app"),
+  sidebar: $("sidebar"),
+  divider: $("sidebar-divider"),
+  period: $("period"),
+  view: $("view"),
+  details: $("details"),
+  onboarding: $("onboarding"),
+  toast: $("toast"),
+};
+
+// ---- toast ----
+
+let toastTimer: number | undefined;
+function toast(text: string): void {
+  els.toast.textContent = text;
+  els.toast.classList.add("visible");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => els.toast.classList.remove("visible"), 4000);
+}
+
+// ---- theme ----
+
+let themeFile: ThemeFile | null = null;
+let systemAppearance: "light" | "dark" = "light";
+
+function applyTheme(): void {
+  const cfg = state.cfg;
+  const mode = effectiveMode(cfg.ui.theme, cfg.ui.mode);
+  let variant: "light" | "dark" = mode === "system" ? systemAppearance : mode;
+  const root = document.documentElement;
+  if (themeFile) {
+    variant = onlyVariant(themeFile) ?? variant;
+    const { dark, colors } = pickSection(themeFile, variant);
+    applyThemeColors(colors);
+    root.dataset.theme = dark ? "dark" : "light";
+  } else {
+    clearThemeColors();
+    root.dataset.theme = variant;
+  }
+  void getCurrentWindow()
+    .setTheme(mode === "system" && !themeFile ? null : (root.dataset.theme as "light" | "dark"))
+    .catch(() => {});
+}
+
+async function loadTheme(name: string): Promise<void> {
+  if (name === "horin") {
+    themeFile = null;
+    return;
+  }
+  try {
+    themeFile = await api.getTheme(name);
+  } catch (e) {
+    themeFile = null;
+    toast(`Theme “${name}”: ${message(e)}`);
+  }
+}
+
+// ---- views ----
+
+const gridHooks: GridHooks = {
+  select: (id) => select(id),
+  create: (start, end, allDay, ghost) => startCreate(start, end, allDay, ghost),
+  move: (id, start, end) => {
+    const e = state.events.get(id);
+    if (e) void updateEvent(e, { start, end });
+  },
+  context: (id) => eventMenu(id),
+  openDay: (day) => {
+    state.anchor = startOfDay(day);
+    setView("day");
+  },
+  dismissing: () => dismissing(),
+};
+const timeGrid = new TimeGrid(gridHooks);
+const monthView = new MonthView({
+  ...gridHooks,
+  morePopover: (p) => (morePopover = p),
+});
+let morePopover: HTMLElement | null = null;
+let lastDismiss = 0;
+
+/** Whether a click on empty grid space should only close what is open. */
+function dismissing(): boolean {
+  if (performance.now() - lastDismiss < 300) return true;
+  return details.open || create.open;
+}
+
+let renderSeq = 0;
+let shown: { key: string; range: RangeView } | null = null;
+
+/** Draws the current period; fetches it from the core unless cached. */
+async function render(opts: { scroll?: boolean; slide?: "next" | "prev" } = {}): Promise<void> {
+  if (!els.onboarding.hidden) return;
+  const seq = ++renderSeq;
+  const p = period(state.view, state.anchor);
+  const key = cacheKey(p.first, p.days);
+  let range = cached(key);
+  if (!range) {
+    try {
+      range = await api.eventsInRange(isoDate(p.first), p.days);
+    } catch (e) {
+      if (seq === renderSeq) toast(message(e));
+      return;
+    }
+    remember(key, range);
+  }
+  if (seq !== renderSeq) return;
+  state.events = new Map(range.events.map((e) => [e.id, e]));
+  const last = addDays(p.first, p.days - 1);
+  els.period.textContent =
+    state.view === "month" ? periodTitle(state.anchor, state.anchor) : periodTitle(p.first, last);
+  viewSwitch.value = state.view;
+  const fresh = shown?.key !== key;
+  shown = { key, range };
+  if (state.view === "month") {
+    if (timeGrid.root.isConnected || !monthView.root.isConnected) els.view.replaceChildren(monthView.root);
+    monthView.render(p, range, state.anchor);
+  } else {
+    if (!timeGrid.root.isConnected) els.view.replaceChildren(timeGrid.root);
+    timeGrid.render(p, range, !!opts.scroll);
+  }
+  if (opts.slide && fresh) {
+    const cls = `slide-${opts.slide}`;
+    els.view.classList.remove("slide-next", "slide-prev");
+    void els.view.offsetWidth;
+    els.view.classList.add(cls);
+  }
+  // Month view shows the whole mini month anyway: only a day or week is shaded.
+  const shade = state.view === "month" ? [p.first, p.first] : [p.first, addDays(p.first, p.days)];
+  minimonth.follow(state.anchor, shade[0], shade[1]);
+  refreshDetails();
+  saveSession();
+}
+
+/** Keeps the details panel in step: the selected event, or in Day view the next one. */
+function refreshDetails(): void {
+  if (!state.cfg.ui.details_visible) return;
+  if (state.selected) {
+    const e = state.events.get(state.selected);
+    if (e) details.show(e);
+    else if (details.id !== state.selected) void api.event(state.selected).then((full) => full && details.show(full));
+    return;
+  }
+  if (state.view === "day") {
+    const list = [...state.events.values()].sort((a, b) => a.start - b.start);
+    const next = list.find((e) => e.end > state.now) ?? list[0];
+    if (next) details.show(next);
+    else details.hide();
+    return;
+  }
+  details.hide();
+}
+
+let sessionTimer: number | undefined;
+function saveSession(): void {
+  window.clearTimeout(sessionTimer);
+  sessionTimer = window.setTimeout(() => void api.setSession(state.view, isoDate(state.anchor)).catch(() => {}), 500);
+}
+
+function setView(view: View): void {
+  if (state.view === view) return;
+  state.view = view;
+  void render({ scroll: true });
+}
+
+function go(by: number): void {
+  state.anchor = step(state.view, state.anchor, by);
+  void render({ slide: by > 0 ? "next" : "prev" });
+}
+
+function goTo(day: Date): void {
+  state.anchor = startOfDay(day);
+  void render({ scroll: true });
+}
+
+function today(): void {
+  goTo(new Date());
+}
+
+// ---- selection ----
+
+function select(id: string | null): void {
+  state.selected = id;
+  for (const node of els.view.querySelectorAll<HTMLElement>("[data-id]")) {
+    node.classList.toggle("selected", node.dataset.id === id);
+  }
+  monthView.closePopover();
+  refreshDetails();
+  if (id) document.body.focus();
+}
+
+/** Opens an event by id: its period, selected, scrolled into view. */
+async function openEvent(id: string): Promise<void> {
+  let e: CalEvent | null = state.events.get(id) ?? null;
+  if (!e) e = await api.event(id).catch(() => null);
+  if (!e) {
+    toast("That event no longer exists");
+    return;
+  }
+  state.selected = e.id;
+  state.anchor = startOfDay(e.start);
+  await render();
+  details.show(e);
+  timeGrid.reveal(e.id);
+}
+
+// ---- editing ----
+
+const warnedGuests = new Set<string>();
+
+async function updateEvent(e: CalEvent, patch: Patch): Promise<void> {
+  if (!e.writable) return;
+  let span: Span | undefined;
+  if (e.recurring) {
+    if (patch.repeat) span = "future";
+    else {
+      const answer = await askSpan("Change");
+      if (!answer) {
+        void render();
+        return;
+      }
+      span = answer;
+    }
+  }
+  if (e.has_guests && e.i_organize && !warnedGuests.has(e.external_id)) {
+    warnedGuests.add(e.external_id);
+    await notify("This event has guests", "Guests won't get an update email from horin. Changes sync through your account.");
+  }
+  try {
+    const updated = await api.updateEvent(e.id, patch, span);
+    if (state.selected === e.id) state.selected = updated.id;
+  } catch (err) {
+    toast(message(err));
+  }
+  clearCache();
+  await render();
+}
+
+let ghost: HTMLElement | null = null;
+const create = new CreatePopover({
+  save: (draft) => void createEvent(draft),
+  closed: (saving) => {
+    lastDismiss = performance.now();
+    if (!saving) {
+      ghost?.remove();
+      ghost = null;
+    }
+  },
+});
+
+function startCreate(start: number, end: number, allDay: boolean, anchor: HTMLElement | null): void {
+  if (!state.calendars.size || ![...state.calendars.values()].some((c) => c.writable)) {
+    anchor?.remove();
+    toast("No calendar to add events to");
+    return;
+  }
+  select(null);
+  ghost = anchor;
+  create.show(start, end, allDay, anchor);
+}
+
+/** `C` / ⌘N: a new event at the next half hour today, or on the first day shown. */
+function newEvent(): void {
+  const p = period(state.view, state.anchor);
+  const now = new Date(state.now);
+  const shownToday = [...Array(p.days).keys()].some((i) => sameDay(addDays(p.first, i), now));
+  let start = nextHalfHour(state.now);
+  if (!shownToday) {
+    const first = state.view === "month" ? new Date(state.anchor.getFullYear(), state.anchor.getMonth(), 1) : p.first;
+    start = startOfDay(first).getTime() + 9 * 3_600_000;
+  }
+  const end = start + (state.cfg.events.default_duration || 30) * 60_000;
+  startCreate(start, end, false, null);
+}
+
+async function createEvent(draft: Draft): Promise<void> {
+  try {
+    const e = await api.createEvent(draft);
+    state.selected = e.id;
+  } catch (err) {
+    toast(message(err));
+  } finally {
+    ghost?.remove();
+    ghost = null;
+  }
+  clearCache();
+  await render();
+}
+
+async function duplicate(e: CalEvent): Promise<void> {
+  const writable = state.calendars.get(e.calendar_id)?.writable;
+  const fallback = writableCalendars().find((c) => c.id === state.cfg.calendars.default) ?? writableCalendars()[0];
+  const target = writable ? e.calendar : (fallback?.title ?? "the default calendar");
+  const ok = await confirm(
+    `Duplicate “${e.title.trim() || "(No title)"}”?`,
+    `A copy at ${formatWhen(e)} will be added to ${target}. You can undo this with ⌘Z.`,
+    "Duplicate",
+  );
+  if (!ok) return;
+  await createEvent({
+    title: e.title,
+    start: e.start,
+    end: e.end,
+    all_day: e.all_day,
+    calendar_id: writable ? e.calendar_id : null,
+    location: e.location,
+    url: e.url,
+    notes: e.notes,
+    alerts: e.alarms,
+    availability: e.availability === "free" ? "free" : "busy",
+  });
+}
+
+async function deleteEvent(e: CalEvent): Promise<void> {
+  if (!e.writable) return;
+  const others = e.attendees.some((a) => !a.me);
+  if (others) {
+    const ok = await confirm(
+      "Delete event for everyone?",
+      "This event has guests. Deleting it can't be undone in horin, and your calendar provider may notify them.",
+      "Delete",
+      true,
+    );
+    if (!ok) return;
+  }
+  let span: Span | undefined;
+  if (e.recurring) {
+    // The span sheet (with Cancel) is the confirmation.
+    const answer = await askSpan("Delete");
+    if (!answer) return;
+    span = answer;
+  } else if (!others) {
+    const ok = await confirm(
+      `Delete “${e.title.trim() || "(No title)"}”?`,
+      `${formatWhen(e)} · ${e.calendar}. You can undo this with ⌘Z.`,
+      "Delete",
+      true,
+    );
+    if (!ok) return;
+  }
+  try {
+    await api.deleteEvent(e.id, span);
+    if (state.selected === e.id) state.selected = null;
+    if (!others) toast("Event deleted · ⌘Z to undo");
+  } catch (err) {
+    toast(message(err));
+  }
+  clearCache();
+  await render();
+}
+
+async function undo(redo = false): Promise<void> {
+  if (typing()) {
+    document.execCommand(redo ? "redo" : "undo");
+    return;
+  }
+  try {
+    const what = await (redo ? api.redo() : api.undo());
+    toast(what ? `${redo ? "Redid" : "Undid"} ${what}` : redo ? "Nothing to redo" : "Nothing to undo");
+  } catch (e) {
+    toast(message(e));
+  }
+  clearCache();
+  await render();
+}
+
+function selectedEvent(): CalEvent | null {
+  const id = state.selected ?? details.id;
+  return id ? (state.events.get(id) ?? null) : null;
+}
+
+/** ⌘J: the selected event's meeting, else the next one. */
+async function joinMeeting(): Promise<void> {
+  const sel = selectedEvent();
+  if (sel?.conference) {
+    void api.join(sel.conference);
+    return;
+  }
+  const data = await api.menubarData().catch(() => null);
+  const next = data?.next?.event;
+  if (next?.conference) void api.join(next.conference);
+  else toast("No meeting to join");
+}
+
+function eventDetailsText(e: CalEvent): string {
+  return [e.title || "(No title)", formatWhen(e), e.location, e.conference ?? e.url].filter(Boolean).join("\n");
+}
+
+function eventMenu(id: string): void {
+  const e = state.events.get(id);
+  if (!e) return;
+  select(id);
+  const link = e.conference ?? (e.url || null);
+  showMenu([
+    ...(e.conference ? [{ label: "Join", action: () => void api.join(e.conference!) }] : []),
+    { label: "Open in Calendar", action: () => void api.openInCalendar(e.id).catch((x) => toast(message(x))) },
+    { label: "Duplicate", action: () => void duplicate(e) },
+    null,
+    { label: "Copy Link", enabled: !!link, action: () => void navigator.clipboard.writeText(link ?? "") },
+    { label: "Copy Event Details", action: () => void navigator.clipboard.writeText(eventDetailsText(e)) },
+    null,
+    { label: "Delete", enabled: e.writable, action: () => void deleteEvent(e) },
+  ]);
+}
+
+const viewSwitch = new Dropdown(
+  [
+    ["day", "Day", "D"],
+    ["week", "Week", "W"],
+    ["month", "Month", "M"],
+  ],
+  (v) => setView(v as View),
+);
+viewSwitch.el.classList.add("view-switch");
+
+/** The right pane with no event selected: what's next, and the keys worth knowing. */
+function idleView(): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const upcoming = !state.cfg.ui.show_upcoming ? [] : [...state.events.values()]
+    .filter((e) => e.end > state.now && e.my_status !== "declined")
+    .sort((a, b) => a.start - b.start)
+    .slice(0, 6);
+  if (upcoming.length) {
+    out.push(el("h3", "pane-heading", "Upcoming"));
+    for (const e of upcoming) {
+      const row = el("button", "pane-event");
+      row.type = "button";
+      row.style.setProperty("--cal", e.color);
+      const when = e.all_day ? formatDay(e.start) : `${formatDay(e.start)} · ${formatTime(e.start)}`;
+      row.append(el("span", "pane-bar"), el("span", "pane-title", e.title || "(No title)"), el("span", "when", when));
+      row.addEventListener("click", () => select(e.id));
+      out.push(row);
+    }
+  }
+  out.push(el("h3", "pane-heading", "Useful shortcuts"));
+  const keys: [string, string[]][] = [
+    ["Command menu", ["⌘", "K"]],
+    ["New event", ["C"]],
+    ["Go to today", ["T"]],
+    ["Go to date", ["G"]],
+    ["Day · Week · Month", ["D", "W", "M"]],
+    ["Previous · next", ["K", "J"]],
+    ["Toggle sidebar", ["⌘", "\\"]],
+    ["Toggle right pane", ["⌘", "⌥", "\\"]],
+    ["Join meeting", ["⌘", "J"]],
+  ];
+  for (const [label, combo] of keys) {
+    const row = el("div", "shortcut");
+    const k = el("span", "keys");
+    for (const key of combo) k.append(el("kbd", "", key));
+    row.append(el("span", "", label), k);
+    out.push(row);
+  }
+  return out;
+}
+
+// ---- panels ----
+
+const details = new Details($("details-body"), {
+  idle: () => idleView(),
+  update: (e, patch) => updateEvent(e, patch),
+  join: (url) => void api.join(url),
+  openUrl: (url) => void api.openUrl(url).catch((e) => toast(message(e))),
+  openLocation: (loc) => void api.openLocation(loc),
+  duplicate: (e) => void duplicate(e),
+  remove: (e) => void deleteEvent(e),
+});
+
+const minimonth = new MiniMonth($("minimonth"), (day) => goTo(day));
+const sidebar = new Sidebar($("calendars"), {
+  changed: () => {
+    clearCache();
+    void render();
+  },
+  toast,
+});
+
+const clocks = new Clocks($("clocks"), {
+  save: (zones) => settings_change((c) => (c.ui.time_zones = zones)),
+});
+
+const settings = new Settings($("settings"), $("settings-body"), {
+  exit: () => settings.hide(),
+  editFile: () => {
+    settings.hide();
+    void api.openConfigFile().catch((e) => toast(message(e)));
+  },
+  change: (edit) => {
+    const next: Config = structuredClone(state.cfg);
+    edit(next);
+    void api.setConfig(next).catch((e) => toast(message(e)));
+  },
+  checkUpdates: () => void checkForUpdates(),
+  toast,
+});
+$("settings-close").addEventListener("click", () => settings.hide());
+
+const whatsNew = new WhatsNew($("whatsnew"), $("whatsnew-body"), $("whatsnew-close"));
+const about = new About($("about"), $("about-body"), $("about-close"), {
+  changelog: () => {
+    about.hide();
+    void whatsNew.show();
+  },
+  checkUpdates: () => {
+    about.hide();
+    void checkForUpdates();
+  },
+});
+
+async function openSettings(tab?: string): Promise<void> {
+  const themes = await api.listThemes().catch(() => []);
+  settings.show(themes, tab);
+}
+
+async function checkForUpdates(): Promise<void> {
+  await api.checkForUpdates().catch((e) => toast(message(e)));
+}
+
+// ---- command palette ----
+
+const palette = new Palette(() => {});
+
+function commandItems(): PaletteItem[] {
+  const items: [string, string, string?][] = [
+    ["new", "New Event", "C"],
+    ["today", "Go to Today", "T"],
+    ["goto", "Go to Date…", "G"],
+    ["view-day", "Day View", "D"],
+    ["view-week", "Week View", "W"],
+    ["view-month", "Month View", "M"],
+    ["sidebar", "Toggle Sidebar", "⌘\\"],
+    ["details", "Toggle Details", "⌘⌥\\"],
+    ["add-time-zone", "Add Time Zone…"],
+    ["refresh", "Refresh", "⌘R"],
+    ["theme", "Switch Theme…"],
+    ["appearance", "Switch Appearance…", "⌘⇧L"],
+    ["settings", "Settings…", "⌘,"],
+    ["menubar", "Menu Bar Style…"],
+    ["join", "Join Meeting", "⌘J"],
+    ["undo", "Undo", "⌘Z"],
+    ["redo", "Redo", "⌘⇧Z"],
+    ["mcp", "MCP Server Settings…"],
+    ["whats-new", "What's New"],
+    ["about", "About horin"],
+    ["check-updates", "Check for Updates…"],
+  ];
+  const out: PaletteItem[] = items.map(([id, label, shortcut]) => ({ id: `cmd:${id}`, label, shortcut }));
+  for (const a of state.accounts) {
+    for (const c of a.calendars) {
+      out.push({
+        id: `cal:${c.id}`,
+        label: `${c.visible ? "Hide" : "Show"} calendar ${c.title}`,
+        detail: a.title,
+        color: c.color,
+      });
+    }
+  }
+  return out;
+}
+
+const found = new Map<string, CalEvent>();
+let searchSeq = 0;
+
+function openPalette(): void {
+  found.clear();
+  void palette.open(commandItems(), {
+    kind: "commands",
+    placeholder: "Type a command or search events…",
+    empty: "No matches",
+    pick: (id) => void runPaletteItem(id),
+    append: async (query) => {
+      if (query.length < 2) return [];
+      const seq = ++searchSeq;
+      const res = await api.searchEvents(query, seq).catch(() => null);
+      if (!res || res.seq !== searchSeq) return [];
+      return res.events.map((e, i) => {
+        found.set(e.id, e);
+        const lower = e.title.toLowerCase();
+        const at = lower.indexOf(query.toLowerCase());
+        return {
+          id: `ev:${e.id}`,
+          label: e.title || "(No title)",
+          aside: e.all_day ? formatDay(e.start, true) : `${formatDay(e.start, true)} · ${formatTime(e.start)}`,
+          color: e.color,
+          ...(at >= 0 ? { match: [at, at + query.length] as [number, number] } : {}),
+          ...(i === 0 ? { section: "Events" } : {}),
+        };
+      });
+    },
+  });
+}
+
+async function runPaletteItem(id: string): Promise<void> {
+  if (id.startsWith("ev:")) {
+    await openEvent(id.slice(3));
+    return;
+  }
+  if (id.startsWith("cal:")) {
+    const cal = state.calendars.get(id.slice(4));
+    if (!cal) return;
+    await api.setCalendarVisible(cal.id, !cal.visible).catch((e) => toast(message(e)));
+    await loadAccounts();
+    clearCache();
+    await render();
+    return;
+  }
+  command(id.slice(4));
+}
+
+function goToDatePalette(): void {
+  void palette.open([], {
+    kind: "date",
+    placeholder: "Go to date: dec 24, 2026-12-24, +3d, next mon…",
+    empty: "Not a date",
+    prompt: "Type a date",
+    pick: (id) => {
+      const d = parseIsoDate(id);
+      if (d) goTo(d);
+    },
+    live: (query) => {
+      const d = parseDate(query);
+      return d ? [{ id: isoDate(d), label: formatDay(d, true) }] : [];
+    },
+  });
+}
+
+async function themePalette(): Promise<void> {
+  const names = await api.listThemes().catch(() => []);
+  const current = migrateLegacyTheme(state.cfg.ui.theme, state.cfg.ui.mode).theme;
+  const items = themeItems(names, current);
+  const original = themeFile;
+  void palette.open(items, {
+    kind: "themes",
+    placeholder: "Switch theme…",
+    empty: "No themes",
+    selected: Math.max(0, items.findIndex((i) => i.id === current)),
+    onHighlight: (name) => void previewTheme(name),
+    cancel: () => {
+      themeFile = original;
+      applyTheme();
+    },
+    pick: (name) => settings_change((c) => {
+      c.ui.mode = effectiveMode(c.ui.theme, c.ui.mode);
+      c.ui.theme = name;
+    }),
+  });
+}
+
+let previewSeq = 0;
+async function previewTheme(name: string): Promise<void> {
+  const seq = ++previewSeq;
+  const file = name === "horin" ? null : await api.getTheme(name).catch(() => null);
+  if (seq !== previewSeq) return;
+  themeFile = file;
+  applyTheme();
+}
+
+function appearancePalette(): void {
+  const current = effectiveMode(state.cfg.ui.theme, state.cfg.ui.mode);
+  const items = modeItems(current);
+  const original = state.cfg.ui.mode;
+  void palette.open(items, {
+    kind: "modes",
+    placeholder: "Switch appearance…",
+    empty: "",
+    selected: Math.max(0, items.findIndex((i) => i.id === current)),
+    onHighlight: (mode) => {
+      state.cfg.ui.mode = mode as Config["ui"]["mode"];
+      applyTheme();
+    },
+    cancel: () => {
+      state.cfg.ui.mode = original;
+      applyTheme();
+    },
+    pick: (mode) => {
+      state.cfg.ui.mode = original;
+      settings_change((c) => {
+        c.ui.theme = migrateLegacyTheme(c.ui.theme, c.ui.mode).theme;
+        c.ui.mode = mode as Config["ui"]["mode"];
+      });
+    },
+  });
+}
+
+function menubarPalette(): void {
+  const items: PaletteItem[] = STYLES.map(([id, label]) => ({
+    id,
+    label,
+    ...(state.cfg.menubar.style === id ? { detail: "current" } : {}),
+  }));
+  void palette.open(items, {
+    kind: "menubar",
+    placeholder: "Menu bar style…",
+    empty: "",
+    selected: Math.max(0, items.findIndex((i) => i.id === state.cfg.menubar.style)),
+    pick: (style) => settings_change((c) => (c.menubar.style = style as Config["menubar"]["style"])),
+  });
+}
+
+function settings_change(edit: (cfg: Config) => void): void {
+  const next: Config = structuredClone(state.cfg);
+  edit(next);
+  void api.setConfig(next).catch((e) => toast(message(e)));
+}
+
+// ---- commands (menu, palette, keys) ----
+
+function command(id: string): void {
+  switch (id) {
+    case "new":
+    case "new-event":
+      newEvent();
+      break;
+    case "today":
+      today();
+      break;
+    case "prev":
+      go(-1);
+      break;
+    case "next":
+      go(1);
+      break;
+    case "goto":
+    case "go-to-date":
+      goToDatePalette();
+      break;
+    case "view-day":
+      setView("day");
+      break;
+    case "view-week":
+      setView("week");
+      break;
+    case "view-month":
+      setView("month");
+      break;
+    case "sidebar":
+    case "toggle-sidebar":
+      settings_change((c) => (c.ui.sidebar_visible = !c.ui.sidebar_visible));
+      break;
+    case "add-time-zone":
+      if (!state.cfg.ui.sidebar_visible) settings_change((c) => (c.ui.sidebar_visible = true));
+      requestAnimationFrame(() => clocks.startAdding());
+      break;
+    case "details":
+    case "toggle-details":
+      settings_change((c) => (c.ui.details_visible = !c.ui.details_visible));
+      break;
+    case "refresh":
+      clearCache();
+      void api.refresh().then(() => loadAccounts()).then(() => render());
+      break;
+    case "theme":
+      void themePalette();
+      break;
+    case "appearance":
+      appearancePalette();
+      break;
+    case "settings":
+      void openSettings();
+      break;
+    case "mcp":
+      void openSettings("MCP");
+      break;
+    case "menubar":
+      menubarPalette();
+      break;
+    case "palette":
+      if (palette.isOpen) palette.close();
+      else openPalette();
+      break;
+    case "join":
+      void joinMeeting();
+      break;
+    case "undo":
+      void undo();
+      break;
+    case "redo":
+      void undo(true);
+      break;
+    case "delete-event": {
+      const e = selectedEvent();
+      if (e) void deleteEvent(e);
+      break;
+    }
+    case "duplicate-event": {
+      const e = selectedEvent();
+      if (e) void duplicate(e);
+      break;
+    }
+    case "zoom-in":
+      zoom(8);
+      break;
+    case "zoom-out":
+      zoom(-8);
+      break;
+    case "zoom-reset":
+      zoom(0);
+      break;
+    case "about":
+      about.show(state.version);
+      break;
+    case "whats-new":
+      void whatsNew.show();
+      break;
+    case "check-updates":
+      void checkForUpdates();
+      break;
+    case "website":
+      void api.openUrl("https://github.com/pwittchen/horin");
+      break;
+  }
+}
+
+// ---- zoom ----
+
+let zoomTimer: number | undefined;
+function zoom(by: number): void {
+  if (state.view === "month") return;
+  const current = state.cfg.view.hour_height;
+  const next = by === 0 ? 48 : Math.max(32, Math.min(96, current + by));
+  if (next === current) return;
+  const scroller = els.view.querySelector<HTMLElement>(".scroller");
+  const center = scroller ? (scroller.scrollTop + scroller.clientHeight / 2) / current : 0;
+  state.cfg.view.hour_height = next;
+  document.documentElement.style.setProperty("--hour", `${next}px`);
+  if (scroller) scroller.scrollTop = center * next - scroller.clientHeight / 2;
+  window.clearTimeout(zoomTimer);
+  zoomTimer = window.setTimeout(() => settings_change((c) => (c.view.hour_height = next)), 400);
+}
+
+// ---- keyboard ----
+
+document.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || palette.isOpen || settings.open || about.open || whatsNew.open) return;
+  if (document.querySelector(".sheet-scrim")) return;
+  const meta = e.metaKey || e.ctrlKey;
+  if (create.open) {
+    if (e.key === "Escape") create.close();
+    return;
+  }
+  if (e.key === "Escape") {
+    if (morePopover) {
+      monthView.closePopover();
+      return;
+    }
+    if (typing()) {
+      (document.activeElement as HTMLElement).blur();
+      return;
+    }
+    if (state.selected || details.open) select(null);
+    if (state.view === "day") details.hide();
+    return;
+  }
+  if (typing() || create.open) return;
+  if (meta) {
+    // ⌘-shortcuts come through the native menu; these have no menu item.
+    if (e.key === "Enter") e.preventDefault();
+    return;
+  }
+  if (e.altKey) {
+    document.body.classList.add("alt");
+    return;
+  }
+  const map: Record<string, string> = {
+    c: "new",
+    t: "today",
+    k: "prev",
+    j: "next",
+    ArrowLeft: "prev",
+    ArrowRight: "next",
+    d: "view-day",
+    w: "view-week",
+    m: "view-month",
+    g: "goto",
+  };
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (key === "Backspace" || key === "Delete") {
+    e.preventDefault();
+    command("delete-event");
+    return;
+  }
+  const id = map[key];
+  if (!id || e.shiftKey) return;
+  e.preventDefault();
+  command(id);
+});
+document.addEventListener("keydown", (e) => document.body.classList.toggle("alt", e.altKey));
+document.addEventListener("keyup", (e) => document.body.classList.toggle("alt", e.altKey));
+window.addEventListener("blur", () => document.body.classList.remove("alt"));
+
+// Clicks outside the "+N more" popover close it.
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (morePopover && !morePopover.contains(e.target as Node)) {
+      monthView.closePopover();
+      lastDismiss = performance.now();
+    }
+  },
+  true,
+);
+
+// ---- swipe ----
+
+let swipe = 0;
+let swipeLock = 0;
+els.view.addEventListener(
+  "wheel",
+  (e) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now < swipeLock) return;
+    swipe += e.deltaX;
+    if (Math.abs(swipe) > 80) {
+      go(swipe > 0 ? 1 : -1);
+      swipe = 0;
+      swipeLock = now + 450;
+    }
+  },
+  { passive: false },
+);
+
+// ---- title bar ----
+
+function setupChrome(): void {
+  const set = (id: string, svg: string, run: () => void) => {
+    const b = $(id);
+    b.innerHTML = svg;
+    b.addEventListener("click", run);
+  };
+  set("btn-sidebar", icons.sidebar, () => command("toggle-sidebar"));
+  set("btn-sidebar-in", icons.sidebar, () => command("toggle-sidebar"));
+  set("btn-details", icons.sidebarRight, () => command("toggle-details"));
+  set("btn-details-in", icons.sidebarRight, () => command("toggle-details"));
+  set("btn-prev", icons.chevronLeft, () => go(-1));
+  set("btn-next", icons.chevronRight, () => go(1));
+  $("btn-today").addEventListener("click", today);
+  set("btn-search", icons.search, () => command("palette"));
+  set("btn-new", icons.compose, () => command("new"));
+  set("btn-find", icons.search, () => command("palette"));
+  $("btn-find").append(el("span", "", "Search events"), el("kbd", "", "⌘K"));
+  set("btn-appearance", icons.appearance, appearancePalette);
+  set("btn-settings", icons.sliders, () => void openSettings());
+  $("btn-settings").append("Settings");
+  for (const id of ["about-close", "whatsnew-close", "settings-close"]) $(id).innerHTML = icons.close;
+  $("view-switch").append(viewSwitch.el);
+  resizable(els.divider, (width) => settings_change((c) => (c.ui.sidebar_width = width)));
+}
+
+// ---- config ----
+
+function applyConfig(cfg: Config, previous: Config | null): void {
+  state.cfg = cfg;
+  applyPrefs(cfg);
+  const root = document.documentElement;
+  root.style.setProperty("--hour", `${cfg.view.hour_height}px`);
+  root.style.setProperty("--sidebar-width", `${cfg.ui.sidebar_width}px`);
+  els.sidebar.hidden = !cfg.ui.sidebar_visible;
+  els.divider.hidden = !cfg.ui.sidebar_visible;
+  document.body.classList.toggle("no-sidebar", !cfg.ui.sidebar_visible);
+  // Each pane's toggle sits in the pane; while a pane is hidden, in the title bar instead.
+  $("btn-sidebar").hidden = cfg.ui.sidebar_visible;
+  $("btn-details").hidden = cfg.ui.details_visible;
+  els.details.hidden = !cfg.ui.details_visible;
+  if (cfg.ui.details_visible && previous && (!previous.ui.details_visible || previous.ui.show_upcoming !== cfg.ui.show_upcoming)) {
+    refreshDetails();
+  }
+  clocks.render();
+  if (!previous) return;
+  const changed = (f: (c: Config) => unknown) => JSON.stringify(f(cfg)) !== JSON.stringify(f(previous));
+  if (changed((c) => [c.ui.theme, c.ui.mode])) {
+    void loadTheme(cfg.ui.theme).then(applyTheme);
+  }
+  if (changed((c) => [c.calendars.hidden, c.view.show_declined])) {
+    clearCache();
+    void loadAccounts();
+  }
+  if (changed((c) => [c.view.first_day_of_week, c.view.time_format, c.view.show_weekends, c.view.show_week_numbers, c.view.secondary_timezone])) {
+    clearCache();
+  }
+  settings.sync();
+  void render();
+}
+
+async function loadAccounts(): Promise<void> {
+  try {
+    state.accounts = await api.listAccounts();
+  } catch (e) {
+    toast(message(e));
+    return;
+  }
+  state.calendars = new Map(state.accounts.flatMap((a) => a.calendars.map((c) => [c.id, c] as const)));
+  sidebar.render();
+  settings.refresh("Accounts");
+}
+
+// ---- onboarding (SPEC.md §4.1) ----
+
+async function checkAccess(): Promise<boolean> {
+  const info = await api.accessStatus().catch(() => null);
+  if (!info) return false;
+  if (info.access === "granted" && info.has_calendars) {
+    if (!els.onboarding.hidden) {
+      els.onboarding.hidden = true;
+      await loadAccounts();
+      await render({ scroll: true });
+    }
+    return true;
+  }
+  showOnboarding(info.access, info.has_calendars);
+  return false;
+}
+
+function showOnboarding(access: Access, hasCalendars: boolean, blocked = false): void {
+  const box = el("div", "onboarding-box");
+  const logo = el("img");
+  logo.src = "/logo.png";
+  logo.alt = "";
+  const buttons = el("div", "form-buttons");
+  const again = el("button", "btn", "Check Again");
+  again.type = "button";
+  again.addEventListener("click", () => void checkAccess());
+  let title: string;
+  let text: string;
+  let primary: HTMLButtonElement;
+  if (access === "granted" && !hasCalendars) {
+    title = "No calendars yet";
+    text = "Add your Google or iCloud account in System Settings → Internet Accounts and turn on Calendars. horin shows them here, with no sign-in.";
+    primary = el("button", "btn primary", "Open Internet Accounts…");
+    primary.addEventListener("click", () => void api.openSystemSettings("accounts"));
+  } else if (access === "not-determined" && blocked) {
+    title = "macOS didn't show the access prompt";
+    text =
+      "This happens when horin is started from a terminal: macOS asks the terminal app instead, and it isn't allowed to. Open horin.app from Finder or with `npm run app`, then allow access.";
+    primary = el("button", "btn primary", "Open Privacy Settings…");
+    primary.addEventListener("click", () => void api.openSystemSettings("privacy"));
+  } else if (access === "not-determined") {
+    title = "Welcome to horin";
+    text = "horin shows the calendars already set up on this Mac (Google, iCloud, Exchange) through Calendar access. Nothing leaves your Mac.";
+    primary = el("button", "btn primary", "Allow Calendar Access");
+    primary.addEventListener("click", async () => {
+      primary.disabled = true;
+      const result = await api.requestAccess().catch((e) => {
+        toast(message(e));
+        return null;
+      });
+      // Still undecided after asking: macOS refused to show its prompt at all.
+      if (result === "not-determined") showOnboarding("not-determined", hasCalendars, true);
+      else await checkAccess();
+    });
+  } else {
+    title = "Calendar access is off";
+    text =
+      access === "write-only"
+        ? "horin can only add events, not read them. Allow Full Access for horin in System Settings → Privacy & Security → Calendars."
+        : "Allow horin in System Settings → Privacy & Security → Calendars, then come back.";
+    primary = el("button", "btn primary", "Open Privacy Settings…");
+    primary.addEventListener("click", () => void api.openSystemSettings("privacy"));
+  }
+  primary.type = "button";
+  buttons.style.justifyContent = "center";
+  buttons.append(again, primary);
+  box.append(logo, el("h1", "", title), el("p", "", text), buttons);
+  els.onboarding.replaceChildren(box);
+  els.onboarding.hidden = false;
+}
+
+// ---- requests from the menu bar / MCP ----
+
+function handleRequest(r: MainRequest): void {
+  switch (r.kind) {
+    case "event":
+      void openEvent(r.id);
+      break;
+    case "date": {
+      const d = parseIsoDate(r.date);
+      if (d) goTo(d);
+      break;
+    }
+    case "new":
+      newEvent();
+      break;
+    case "settings":
+      void openSettings();
+      break;
+  }
+}
+
+// ---- boot ----
+
+async function boot(): Promise<void> {
+  setupChrome();
+  const b = await api.boot();
+  state.version = b.version;
+  state.timeZone = b.time_zone;
+  systemAppearance = b.appearance;
+  themeFile = b.theme;
+  if (b.theme_error) toast(b.theme_error);
+  applyConfig(b.config, null);
+  applyTheme();
+  const last = b.config.session.last_view;
+  state.view = last === "day" || last === "week" || last === "month" ? last : b.config.view.default_view;
+  state.anchor = startOfDay(new Date());
+
+  const ok = b.access === "granted" ? await checkAccess() : (showOnboarding(b.access, true), false);
+  if (ok) {
+    await loadAccounts();
+    await render({ scroll: true });
+  }
+  // Paint first, then make the window opaque (no flash of an empty window).
+  requestAnimationFrame(() => requestAnimationFrame(() => void api.showWindow()));
+
+  await Promise.all([
+    on<string>("menu", (id) => {
+      if (!handleMenu(id)) command(id);
+    }),
+    on<MainRequest>("main://request", handleRequest),
+    on<null>("calendar://changed", () => {
+      clearCache();
+      void loadAccounts().then(() => render());
+    }),
+    on<boolean>("calendar://access", () => void checkAccess()),
+    on<number>("clock://minute", (now) => {
+      const before = state.now;
+      state.now = now;
+      if (!sameDay(before, now)) void render();
+      else timeGrid.updateNow();
+      clocks.render();
+    }),
+    on<string>("clock://timezone", (zone) => {
+      state.timeZone = zone;
+      clearCache();
+      void render();
+    }),
+    on<Config>("config://changed", (cfg) => applyConfig(cfg, state.cfg)),
+    on<"light" | "dark">("theme://changed", (appearance) => {
+      systemAppearance = appearance;
+      applyTheme();
+    }),
+    on<null>("window://focused", () => {
+      if (!els.onboarding.hidden) void checkAccess();
+    }),
+    on<string>("toast", toast),
+    on<string>("notice", toast),
+    on<UpdateChecked>("update://checked", (c) => void showUpdateChecked(c)),
+    on<UpdateFailed>("update://failed", (f) => void showUpdateFailed(f)),
+    on<string>("update://installed", async (version) => {
+      const restart = await confirm("Update installed", `horin ${version} is installed. Restart now to use it?`, "Restart");
+      if (restart) await api.restartApp();
+    }),
+  ]);
+  for (const r of await api.takePending()) handleRequest(r);
+
+  const action = changelogStartupAction(b.config.session.last_seen_version, b.version);
+  if (action !== "none") {
+    await api.markChangelogSeen(b.version).catch(() => {});
+    if (action === "show") void whatsNew.show(b.version);
+  }
+}
+
+boot().catch((e) => {
+  console.error("horin: boot failed", e);
+  void api.showWindow();
+  toast(message(e));
+});

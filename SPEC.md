@@ -33,7 +33,7 @@ spec is silent on a UI detail, do what those apps do.
 - Browse events in Day, Week (default) and Month views, plus a mini month in the sidebar.
 - Show / hide individual calendars, grouped by account, and keep that choice between launches.
 - Create events quickly. Drag on the grid or press `C`. Fill in title, time, calendar, location,
-  notes, URL, alert and simple repeat.
+  notes, URL, alerts and simple repeat; event alerts as macOS notifications.
 - Edit, move, resize and delete events in writable calendars. Without this, a mistake made while
   creating an event couldn't be fixed.
 - **Menu bar item** with the upcoming event, in four configurable styles (see 7): event +
@@ -49,7 +49,7 @@ spec is silent on a UI detail, do what those apps do.
   treats attendees as read-only and can't create Google Meet links. Existing attendees and
   conference links are *shown*.
 - Replying to invitations (accept / decline). EventKit can't do this for CalDAV accounts. An
-  event with a pending invitation offers `Open in Calendar` to reply there.
+  event with a pending invitation offers `Open in Calendar` (context menu) to reply there.
 - Reminders / tasks (`EKReminder`).
 - Creating, renaming or deleting calendars or accounts. That is done in Calendar.app or System
   Settings.
@@ -162,42 +162,46 @@ URL with `open`. Zoom links are rewritten to `zoommtg://` when the Zoom app is i
 ## 5. Window & Layout
 
 ```
-┌──────────────────────────────────────────────────────────────────────────────────────┐
-│ ● ● ●   December 2026          ‹  Today  ›          Day  Week  Month          ⌘K  ◐  │ ← title bar
-├───────────────┬──────────────────────────────────────────────────────┬───────────────┤
+┌───────────────┬──────────────────────────────────────────────────────┬───────────────┐
+│ ● ● ●  ▯  ⌕ ✎ │                          Week ▾  Today  ‹  ›         │ ⌕ Search  ⌘K ▯│ ← pane tops
+│               │ December 2026                                        │               │
 │  Dec 2026 ‹ › │       Mon 30   Tue 1   Wed 2   Thu 3   Fri 4  Sat 5  │ Design review │
 │ M T W T F S S │ all-day [ Offsite ─────────────── ]                  │ 14:00 – 15:00 │
 │ …mini month…  ├──────────────────────────────────────────────────────┤ ○ Work        │
-│               │ 09 │       │ ▌Standup│       │       │       │       │               │
-│ name@gmail    │ 10 │       │         │ ▌1:1  │       │       │       │ [ Join Meet ] │
-│  ■ Work       │ 11 │───────┼─────────┼───────┼── now ●─────────────  │ 📍 Room 3     │
-│  ■ Personal   │ 12 │       │         │       │       │       │       │ 👥 4 guests   │
-│  □ Holidays   │ 13 │       │         │       │       │       │       │ notes…        │
-│ iCloud        │ 14 │       │         │ ▌Design review│       │       │               │
-│  ■ Family     │    │       │         │       │       │       │       │               │
+│               │ 09 │       │ ▌Standup│       │       │       │       │ [ Join Meet ] │
+│ name@gmail    │ 10 │       │         │ ▌1:1  │       │       │       │ 📍 Room 3     │
+│  ■ Work       │ 11 │───────┼─────────┼───────┼── now ●─────────────  │ 👥 4 guests   │
+│  ■ Personal   │ 12 │       │         │       │       │       │       │ notes…        │
+│  □ Holidays   │ 13 │       │         │       │       │       │       │               │
+│ ⚙ Settings  ◐ │ 14 │       │         │ ▌Design review│       │       │               │
 └───────────────┴──────────────────────────────────────────────────────┴───────────────┘
-   sidebar (⌘\)                     calendar grid                        details (on select)
+   sidebar (⌘\)                     calendar grid                       right pane (⌘⌥\)
 ```
 
-Three regions, left to right:
-1. **Sidebar** (shown by default, toggle `⌘\`): mini month, then calendars grouped by account.
+The layout follows Notion Calendar. Three regions, left to right:
+1. **Sidebar** (shown by default, toggle `⌘\`): mini month, then calendars grouped by account,
+   then the time zones the user added, then `Settings` and the appearance switch at the bottom.
 2. **Calendar grid** (always present).
-3. **Details panel** (shown only while an event is selected, `Esc` closes it).
+3. **Right pane** (shown by default, toggle `⌘⌥\`, `[ui] details_visible`): the selected
+   event's details. With no event selected it shows the upcoming events (unless `[ui] show_upcoming = false`)
+   and useful shortcuts.
+   `Esc` deselects.
 
 ### 5.1 Window chrome
 - Tauri window with `titleBarStyle: "Overlay"`, `hiddenTitle: true`, `transparent: true` (as in
   kayet). Native traffic lights sit at the top-left of the sidebar.
 - The sidebar uses native vibrancy (`NSVisualEffectView`, sidebar material). With Reduce
   Transparency on it is a solid `--bg-sidebar`.
-- The title bar is always visible (unlike kayet, where it hides). It's 44px, draggable
-  (`data-tauri-drag-region`), with no bottom border. The grid's day header is the visual
-  separator.
-- Title bar contents:
-  - **Left:** current period ("December 2026"; in Week view a week that spans two months shows
-    "Nov – Dec 2026"), then `‹`, `Today`, `›`.
-  - **Center:** segmented control `Day · Week · Month`.
-  - **Right:** icon-only controls (16px, 1.5px stroke, `--text-muted`, `--text` on hover):
-    command palette (`⌘K`), appearance (`⌘⇧L`), settings (`⌘,`).
+- Each region has a 44px, draggable top row (`data-tauri-drag-region`), with no borders:
+  - **Sidebar:** after the traffic lights, its toggle; on the right, search / command menu
+    (`⌘K`) and New Event (`C`).
+  - **Grid:** a toolbar on the right: a view dropdown (`Day · Week · Month`), `Today`, `‹`, `›`.
+    Under it, the current period as a 20px title ("December 2026"; in Week view a week that
+    spans two months shows "Nov – Dec 2026").
+  - **Right pane:** a search field (opens the command menu) and the pane's toggle.
+  - A hidden pane's toggle moves into the grid's toolbar (left end for the sidebar, right end
+    for the right pane).
+- Icons: 16px, 1.5px stroke, `--text-muted`, `--text` on hover.
 - The window size, position, sidebar width and last view are restored at launch.
 - Closing the window (`⌘W`) hides it. horin keeps running when the menu bar item is enabled
   (see 7). `⌘Q` quits.
@@ -206,16 +210,24 @@ Three regions, left to right:
   shortcut.
 
 ### 5.2 Sidebar
-- **Mini month** at the top: 6×7 grid, today in a filled `--text` circle, the visible range
-  shaded subtly, days with events marked with a 3px dot (`--text-muted`). Clicking a day moves
+- **Mini month** at the top: 6×7 grid, today in a filled `--accent` rounded square, the shown
+  day or week shaded subtly (not in Month view), days with events marked with a 3px dot (`--text-muted`). Clicking a day moves
   the main view there. `‹ ›` change the month.
-- **Calendars** below, grouped by account. Each account heading is small, muted and uppercase,
-  and can be collapsed. Each row has a 12px rounded square in the calendar's color: filled when
+- **Calendars** below, grouped by account. Each account heading is small and muted,
+  and can be collapsed. Each row has a 14px rounded square in the calendar's color: filled when
   visible, outlined when hidden. Then the title. Clicking toggles visibility.
   - `⌥`-click shows *only* that calendar. `⌥`-click again restores the previous set.
   - Right-click (native context menu): `Show Only This`, `Show All`, `Hide All in Account`,
     `Set as Default for New Events` (writable only), `Copy Calendar ID`.
   - A read-only calendar shows a small lock glyph on hover.
+- **Time zones** under the calendars (`[ui] time_zones`): world clocks the user adds by hand.
+  The heading's `+` (or `Add Time Zone…` in the command palette) opens a search field; typing
+  matches IANA zones by city, region or name ("tokyo", "buenos", "europe/lis"), `↑ ↓` pick, `↵`
+  adds, `Esc` cancels. Each row shows the city, its difference from local time ("+8h",
+  "−5h 30m", "Same time") with "Tomorrow"/"Yesterday" when its date differs, and its current
+  time in the user's time format, updated each minute. Hovering a row shows `×` to remove it;
+  right-click offers `Move Up`, `Move Down`, `Remove`. With no clocks, only the heading shows,
+  and its `+` appears on hover.
 - Sidebar width: 200–320px, drag the hairline to resize. Default 232px.
 
 ### 5.3 Command palette (`⌘K`)
@@ -258,9 +270,10 @@ Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It
   expands the lane.
 - **Now line:** 1px `--accent` line with a 6px dot across today's column, plus a fainter line
   across the other days. It moves once a minute.
-- **Event block:** 4px-radius rectangle. The fill is the calendar color at 18% (light) / 28%
-  (dark) alpha. A 3px left bar in the full calendar color. Title in `--text` 12px/600, time below
-  in `--text-muted` 11px. Blocks shorter than 30 min show title and time on one line.
+- **Event block:** no fill, only a 3px left border in the calendar color, on `--bg` (so hour
+  lines don't run through the text). The selected event gets the calendar color at 18% (light)
+  / 28% (dark) alpha as a fill. All-day bars (16px high, 10.5px text) keep that fill. Title in `--text` 11px/500, time below
+  in `--text-muted` 10px. Blocks shorter than 30 min show title and time on one line.
   Overlapping events are laid out in columns (each cluster gets its column count from its
   widest overlap, and blocks expand right when the column next to them is free).
 - Past events are rendered at 60% opacity.
@@ -268,7 +281,8 @@ Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It
   event (or the next one).
 
 ### 6.3 Month view
-- 6-week grid. Each day cell lists events as one-line chips: color dot + time + title. All-day
+- 6-week grid. Each day cell lists events as compact one-line chips (11px, 18px high): a 2px
+  bar in the calendar color + time + title. All-day
   and multi-day events are colored bars. If the cell is full, "+N more" opens a popover with the
   whole day.
 - Double-click on a day opens Day view for it.
@@ -276,11 +290,11 @@ Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It
 ### 6.4 Event states
 | State                          | Rendering                                                   |
 |--------------------------------|-------------------------------------------------------------|
-| Selected                       | 1.5px `--text` outline, details panel open                   |
+| Selected                       | tinted fill (1.5px `--text` outline on chips and bars), details shown |
 | Declined by me                 | title struck through, 40% opacity (hidden if `[view] show_declined = false`) |
-| Invitation pending (needs reply) | dashed outline, calendar-color text on `--bg`              |
-| Tentative / maybe              | diagonal hatching in the fill                               |
-| Free (availability)            | fill at half alpha                                          |
+| Invitation pending (needs reply) | dashed left border, calendar-color title                   |
+| Tentative / maybe              | dotted left border (hatched fill on all-day bars)            |
+| Free (availability)            | left border at half alpha (fill at half alpha on bars)       |
 | Cancelled                      | struck through                                              |
 | Read-only calendar             | normal look; no drag handles                                 |
 
@@ -291,8 +305,13 @@ Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It
   repeat summary · calendar (color dot + name; a dropdown if writable) · **Join** button ·
   location (clickable → Maps) · URL · attendees (avatar initials, name, status icon; organizer
   first; "+N more") · alerts · notes (links clickable, plain text).
-- Footer: `Open in Calendar` (opens the event in Calendar.app via `ical://` /
-  AppleScript fallback), `Duplicate`, `Delete` (writable only).
+- Footer: `Open in Google Calendar` on its own line for events in a Google account (a CalDAV
+  account named `…@gmail.com`, or an event whose UID ends in `@google.com`). An event created in
+  Google, in the account's primary calendar, opens its own page
+  (`calendar.google.com/calendar/event?eid=…`, the id from the UID plus the instance for a
+  repeating event); anything else opens that day (`/calendar/r/day/Y/M/D`), with `authuser` set
+  to the account. Then `Duplicate`, and `Delete` (writable only) in dimmed red. `Open in Calendar` (opens
+  the event in Calendar.app via `ical://` / AppleScript fallback) is in the event's context menu.
 - `Esc` or clicking empty grid space closes it.
 
 ## 7. Menu Bar Item
@@ -312,7 +331,8 @@ Picked in Settings → Menu Bar, in the command palette (`Menu Bar Style…`), o
 
 - In every style except `off`, **clicking the item opens the popover** (7.3).
 - The **icon** is a monochrome template image (adapts to light/dark menu bars) of a small
-  calendar page with **today's day number** drawn in it. It is re-rendered at midnight.
+  calendar page with **today's day number** drawn in it, as compact as the
+  system's own menu bar icons (a 12 pt page: 1 pt outline, filled top band, thin digits). It is re-rendered at midnight.
   Rendered at 1× and 2×.
 - With nothing to show (no qualifying event within the look-ahead), `event_and_countdown` and
   `countdown` fall back to the icon alone.
@@ -358,7 +378,7 @@ Text:
   2. **Rest of today:** compact list (time · color dot · title). Past events are hidden.
      "Nothing else today" when empty.
   3. **Tomorrow:** first 3 events, collapsed under a muted heading.
-  4. Footer: `Open horin` (`⌘O`), `New Event…` (opens the main window with the create popover),
+  4. Footer: `Open horin` (`⌘O`), `New Event…` (opens the main window with the new event sheet),
      `Settings…`, `Quit`.
 - Clicking an event opens the main window, jumps to the event and selects it.
 - The popover is a second Tauri webview window (`menubar`) built from the same frontend bundle
@@ -373,26 +393,32 @@ via `tauri-plugin-global-shortcut`.
 ### 8.1 Creating
 Entry points:
 - **Drag** on the time grid. A ghost block snaps to 15 min (`⌥` while dragging: 5 min) and shows
-  its range live. Releasing opens the create popover anchored to the block.
+  its range live. Releasing opens the new event sheet.
 - **Click** on an empty grid slot creates a 30-min event (configurable `default_duration`) at
   that slot. In Month view and in the all-day lane it creates an all-day event.
 - `C` or `⌘N`: a new event at the next half hour today (or on the first day of the period when
   today isn't visible).
 - Command palette → `New Event`, menu bar popover → `New Event…`.
 
-**Create popover** (anchored to the block, 340px, the title is focused):
-- Title (single line, placeholder "New event").
-- Date and time row: start, end, `All-day` toggle. Times accept typed input (`9`, `930`,
-  `9:30p`, `14`). The end time keeps the duration when the start changes.
+**New event sheet** (a modal centred in the window, 560px, the title is focused; the ghost
+block stays in the grid behind it). Every field is in view, each with a label:
+- Title (single line, placeholder "Event title").
+- Starts / Ends: date and time each (an event may span days), `All-day` toggle. Times accept
+  typed input (`9`, `930`, `9:30p`, `14`). The end keeps the duration when the start changes.
 - Calendar dropdown, writable calendars only, grouped by account, with a color dot. Defaults
   to the default calendar (4.3).
-- Optional, behind `More options` (remembered while horin runs): location, URL, notes, alert
-  (None / At time / 5, 10, 15, 30 min / 1 h / 1 day before; default from config), repeat (Never /
+- Location, URL, notes, **alerts**: a list of up to 5, each a dropdown with `×` to remove it,
+  and `+ Add alert` under them. Timed events: At time of event / 5, 10, 15, 30 min / 1, 2 h /
+  1, 2 days / 1 week before. All-day events (counted from midnight): on the day at 9:00 / 1 day /
+  2 days / 1 week before at 9:00. A new event starts with the default alert from config (all-day:
+  on the day at 9:00); toggling All-day switches the presets. A value set in another app is kept
+  and offered alongside the presets. Then repeat (Never /
   Daily / Weekdays / Weekly on `<day>` / Monthly / Yearly, with an optional end date),
   availability (Busy / Free).
 - `⌘Enter` or `Save` saves (`EKEventStore.saveEvent:span:commit:error:` with `commit = true`).
-  `Esc` or clicking outside **discards** an untouched new event. If anything was typed, the
-  event is saved. This matches Notion Calendar, where an outside click doesn't lose the title.
+  Enter in the title saves too. `Esc` or `Cancel` **discards** the new event. A click beside
+  the sheet discards an untouched one; once anything was typed it is ignored, so nothing typed
+  is lost by a stray click.
 - The new block is shown right away (optimistic) and replaced when the store confirms. If the
   save fails, the block is removed and a toast shows the error.
 
@@ -400,7 +426,8 @@ Entry points:
 - Writable events only. Read-only ones show no handles, and their fields aren't editable.
 - **Move:** drag the block (across days in Week view, across cells in Month view). **Resize:**
   drag the bottom edge (top edge with `⌥`). Both snap like creation.
-- **Fields:** edited in the details panel. Each field saves on blur / `Enter`.
+- **Fields:** edited in the details panel. Each field saves on blur / `Enter`. Alerts use the
+  same list as the new-event sheet and save on each add, change or removal.
 - **Recurring events:** any change asks with a sheet: `This Event` (`EKSpan.thisEvent`) /
   `This and Following Events` (`EKSpan.futureEvents`) / `Cancel`. Changing the repeat rule itself
   always uses future events.
@@ -412,14 +439,32 @@ Entry points:
   Attendees can't be restored, so for an event that had guests the undo is not offered and the
   delete sheet says so.
 
+- **Duplicate** (details panel, context menu, `⌘D`): a confirmation sheet "Duplicate “<title>”?"
+  naming the copy's time and calendar (the event's own, or the default one when it is read-only),
+  `Duplicate` / `Cancel`. The copy can be undone with `⌘Z`.
+
 ### 8.3 Deleting
 - `⌫` on a selected writable event, or `Delete` in the details panel / context menu.
-- Single event: deleted immediately (undo with `⌘Z`). Recurring: the span sheet as in 8.2.
+- Single event: a confirmation sheet "Delete “<title>”?" (with its time and calendar; `Delete`
+  in dimmed red, `Cancel`/`Esc` keeps it), then deleted (undo with `⌘Z`). Recurring: the span
+  sheet as in 8.2, which is the confirmation.
 - An event with other guests: a confirmation sheet "Delete event for everyone?"
 
 ### 8.4 Context menu (native) on an event
 `Join` (when available) · `Open in Calendar` · `Duplicate` · `Copy Link` (conference / URL) ·
 `Copy Event Details` (title, time, location, link as plain text) · `Delete`.
+
+### 8.5 Notifications
+- Each event's alerts (its EventKit alarms, whoever set them) are shown as macOS notifications
+  when they come due: the title, then "In 10 minutes · 14:00–15:00" ("Now", "Started 5 minutes
+  ago"; all-day: "Today · All day") and the first line of the location.
+- Checked at every minute tick and on wake, for the calendars shown in the sidebar. Declined
+  and cancelled events are skipped. Each alert is shown once; alerts missed by more than
+  10 minutes (the Mac was asleep) are dropped rather than shown late.
+- Sent through Notification Center with the app's icon (as in zora); clicking one brings horin
+  forward. macOS asks for permission the first time.
+- `[notifications] enabled` (Settings → Calendar, "Show notifications for event alerts"), on by
+  default. Calendar.app may notify for the same alerts; turn one of them off to avoid doubles.
 
 ## 9. Theming
 
@@ -484,11 +529,14 @@ theme = "horin"
 mode = "system"                # "system" | "light" | "dark"
 sidebar_visible = true
 sidebar_width = 232
+details_visible = true        # the right pane (event details)
+show_upcoming = true          # upcoming events in the right pane when no event is selected
+time_zones = []               # world clocks in the sidebar, e.g. ["America/New_York", "Asia/Tokyo"]
 
 [view]
 default_view = "week"          # "day" | "week" | "month" — also the last-used view is restored
 first_day_of_week = "system"   # "system" | "monday" | "sunday" | "saturday"
-time_format = "system"         # "system" | "12h" | "24h"
+time_format = "24h"           # "24h" (default) | "12h" (AM/PM)
 show_weekends = true
 show_week_numbers = false
 show_declined = true
@@ -529,6 +577,9 @@ y = 0
 
 [updates]
 check_automatically = true
+
+[notifications]
+enabled = true                # event alerts as macOS notifications (8.5)
 ```
 
 - **Settings panel** (`⌘,`, title bar sliders icon, menu bar popover): centred sheet with tabs,
@@ -536,7 +587,8 @@ check_automatically = true
   - **General:** dock icon, launch at login, global shortcut, updates.
   - **Appearance:** theme, mode.
   - **Calendar:** default view, first day of week, time format, weekends, week numbers,
-    declined events, day start, secondary time zone, default calendar, duration, alert.
+    declined events, day start, secondary time zone, default calendar, duration, alert,
+    notifications.
   - **Menu Bar:** style picker with a live preview of each style, then the calendars used, title
     length, "soon" threshold, look-ahead, today only.
   - **MCP:** enable switch, status, connection command, regenerate token, allow changes,
@@ -605,7 +657,7 @@ Same model as zora's MCP server:
 | `search_events`   | read  | text search over titles, locations and notes (default ±1 year)          |
 | `next_event`      | read  | the event the menu bar would show (7.2), with time until it starts / ends |
 | `find_free_time`  | read  | free slots of `duration` in a range, optionally within working hours (`09:00–18:00` default); busy = non-free, non-declined events in the given calendars |
-| `create_event`    | write | title, start, end / all-day, calendar (default calendar if omitted), location, notes, URL, alert, simple repeat |
+| `create_event`    | write | title, start, end / all-day, calendar (default calendar if omitted), location, notes, URL, alerts, simple repeat |
 | `update_event`    | write | patch any of the create fields; `span` = `this` / `future` for recurring events |
 | `delete_event`    | write | `span` as above                                                          |
 | `open_in_horin`   | UI    | brings the window forward on a date or event (e.g. to show the user a proposal) |
@@ -622,7 +674,8 @@ Same model as zora's MCP server:
 Same behavior as kayet (SPEC §4.5–4.7): a GitHub Releases check for `pwittchen/horin` ~10 s
 after launch and daily, `Check for Updates…`, an Update / Skip / Later dialog, Developer ID team
 verification before replacing the app, and What's New once after an update. About shows the
-logo, version, tagline "Time, on your terms." and links.
+logo, version, `Check for Updates…`, tagline "Time, on your terms." and links (website, source
+code); What's New is in the Help menu, not in About.
 
 ## 13. Architecture
 
@@ -728,6 +781,7 @@ horin/
 | Go to date                     | `G`                      |
 | Command palette / search       | `⌘K`                     |
 | Toggle sidebar                 | `⌘\`                     |
+| Toggle details panel           | `⌘⌥\`                    |
 | Refresh                        | `⌘R`                     |
 | Zoom grid in / out / reset     | `⌘+` / `⌘-` / `⌘0`       |
 | Save event (in popover)        | `⌘Enter`                 |
@@ -771,8 +825,7 @@ Single-letter shortcuts are active only when no text field is focused.
 
 ## 17. Future Ideas (post-v1)
 - Natural-language quick add ("Lunch with Ana tomorrow 1pm").
-- Own pre-meeting notifications with a `Join` action (Calendar.app's own alerts already exist,
-  so this would be off by default).
+- A `Join` action on notifications for events with a conference link.
 - Agenda / list view and a multi-day (N days) view.
 - Reminders (`EKReminder`) in the sidebar.
 - Time zone converter popover, more than one secondary time zone.

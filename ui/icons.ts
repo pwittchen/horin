@@ -1,0 +1,71 @@
+// Line icons: 16px, 1.5px stroke, monochrome (currentColor), as in kayet / zora.
+
+const svg = (body: string, size = 16) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+/** A Lucide icon (ISC; 24-unit grid, 2px stroke), drawn at 16px like the others. */
+const lucide = (body: string, size = 16) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+export const icons = {
+  chevronLeft: svg('<path d="M10 3.5 5.5 8l4.5 4.5"/>'),
+  chevronRight: svg('<path d="M6 3.5 10.5 8 6 12.5"/>'),
+  chevronDown: svg('<path d="M4 6l4 4 4-4"/>'),
+  command: svg(
+    '<path d="M5.5 5.5h5v5h-5z"/><path d="M5.5 5.5V4A1.5 1.5 0 1 0 4 5.5h1.5M10.5 5.5V4A1.5 1.5 0 1 1 12 5.5h-1.5M5.5 10.5V12A1.5 1.5 0 1 1 4 10.5h1.5M10.5 10.5V12a1.5 1.5 0 1 0 1.5-1.5h-1.5"/>',
+  ),
+  appearance: svg('<circle cx="8" cy="8" r="5.75"/><path d="M8 2.25v11.5A5.75 5.75 0 0 0 8 2.25z" fill="currentColor" stroke="none"/>'),
+  sliders: svg(
+    '<path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/>',
+  ),
+  sidebar: svg('<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/>'),
+  search: svg('<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25 13.5 13.5"/>'),
+  compose: svg('<path d="M13 8.5V12a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12V5a1.5 1.5 0 0 1 1.5-1.5H8"/><path d="M11.6 2.4a1.2 1.2 0 0 1 1.7 1.7L8.5 8.9 6.5 9.5l.6-2z"/>'),
+  sidebarRight: svg('<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M10 3v10"/>'),
+  lock: svg('<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>'),
+  pin: svg('<path d="M8 14s4.5-4.1 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.9 8 14 8 14z"/><circle cx="8" cy="6.5" r="1.5"/>'),
+  people: svg(
+    '<circle cx="6" cy="5.5" r="2.25"/><path d="M2 13c0-2.2 1.8-3.75 4-3.75S10 10.8 10 13"/><path d="M10.5 3.5a2.25 2.25 0 0 1 0 4.25M11.5 9.4c1.5.4 2.5 1.7 2.5 3.6"/>',
+  ),
+  bell: svg('<path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3z"/><path d="M6.5 14h3"/>'),
+  repeat: svg('<path d="M3 7V6a2 2 0 0 1 2-2h7.5M11 2l2 2-2 2M13 9v1a2 2 0 0 1-2 2H3.5M5 14l-2-2 2-2"/>'),
+  link: svg('<path d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/>'),
+  notes: svg('<path d="M3.5 4h9M3.5 7h9M3.5 10h6"/>'),
+  video: svg('<rect x="1.75" y="4" width="9" height="8" rx="1.5"/><path d="M10.75 7l3.5-2v6l-3.5-2"/>'),
+  calendar: svg('<rect x="2.5" y="3" width="11" height="10.5" rx="2"/><path d="M2.5 6.5h11M5.5 1.75v2.5M10.5 1.75v2.5"/>'),
+  clock: svg('<circle cx="8" cy="8" r="5.75"/><path d="M8 5v3l2 1.5"/>'),
+  close: svg('<path d="M4 4l8 8M12 4l-8 8"/>'),
+  check: svg('<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>'),
+  plus: svg('<path d="M8 3v10M3 8h10"/>'),
+  trash: svg('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 9h6l.5-9"/>'),
+  copy: svg('<rect x="5" y="5" width="8" height="8" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-5A1.5 1.5 0 0 0 3 3.5v5A1.5 1.5 0 0 0 4.5 10H5"/>'),
+  external: svg('<path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>'),
+  free: svg('<circle cx="8" cy="8" r="5.75"/>'),
+  // Lucide's sliders-horizontal, as zora's General tab uses.
+  general: lucide(
+    '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
+  ),
+  menubar: svg('<rect x="1.75" y="3" width="12.5" height="10" rx="1.5"/><path d="M1.75 6h12.5M10 4.5h2.5"/>'),
+  plug: svg('<path d="M6 2v3M10 2v3M4.5 5h7v2.5a3.5 3.5 0 0 1-7 0zM8 11v3"/>'),
+  account: svg('<circle cx="8" cy="6" r="2.5"/><path d="M3 13.5c.6-2.3 2.6-3.5 5-3.5s4.4 1.2 5 3.5"/>'),
+  status: {
+    accepted: svg('<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>', 12),
+    declined: svg('<path d="M4 4l8 8M12 4l-8 8"/>', 12),
+    tentative: svg('<path d="M6 6a2 2 0 1 1 2.5 1.9c-.4.1-.5.4-.5.8V9.5M8 12v.01"/>', 12),
+    pending: svg('<circle cx="4" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12" cy="8" r=".6"/>', 12),
+  },
+};
+
+/** The status glyph of an attendee. */
+export function statusIcon(status: string): string {
+  switch (status) {
+    case "accepted":
+      return icons.status.accepted;
+    case "declined":
+      return icons.status.declined;
+    case "tentative":
+      return icons.status.tentative;
+    default:
+      return icons.status.pending;
+  }
+}

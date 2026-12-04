@@ -1,0 +1,226 @@
+//! horin — time, on your terms. Bootstrap: windows (main, menu bar popover), activation
+//! policy, menu, observers and the minute tick.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod actions;
+mod cache;
+mod clock;
+mod commands;
+mod conference;
+mod config;
+mod eventkit;
+mod layout;
+mod mcp;
+mod menu;
+mod menubar;
+mod model;
+mod next_event;
+mod notify;
+mod search;
+mod state;
+mod themes;
+mod undo;
+mod update;
+mod windows;
+
+use tauri::menu::MenuEvent;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Window, WindowEvent};
+
+use eventkit::observer::{self, Signal};
+use state::{AppState, lock};
+
+#[allow(clippy::too_many_lines)]
+fn main() {
+    let config = config::load_from(&config::config_path());
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .manage(AppState::new(config))
+        .menu(menu::build)
+        .on_menu_event(|app, event| on_menu_event(app, &event))
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let state = app.state::<AppState>();
+            state.save_config();
+            let cfg = state.config();
+
+            windows::set_dock_visible(&handle, cfg.app.show_in_dock);
+            windows::register_shortcut(&handle, "", &cfg.app.global_shortcut);
+
+            // The main window goes on screen transparent and turns opaque once the frontend
+            // painted (`show_window`), so launch never flashes an empty or wrongly themed view.
+            if let Some(window) = app.get_webview_window(windows::MAIN) {
+                windows::restore_geometry(&window, &handle);
+                windows::set_window_opaque(&window, false);
+                window.show()?;
+                let fallback = window.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    if !windows::MAIN_SHOWN.load(std::sync::atomic::Ordering::SeqCst) {
+                        windows::set_window_opaque(&fallback, true);
+                    }
+                });
+            }
+
+            menubar::create_popover(&handle);
+            menubar::refresh(&handle);
+            menubar::start_ticks(&handle);
+
+            let signals = handle.clone();
+            observer::start(move |signal| on_signal(&signals, signal));
+
+            if cfg.mcp.enabled {
+                let app = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    app.state::<AppState>()
+                        .mcp
+                        .apply(&app, true, cfg.mcp.port)
+                        .await;
+                });
+            }
+            update::start_background_checks(&handle);
+            Ok(())
+        })
+        .on_window_event(on_window_event)
+        .invoke_handler(tauri::generate_handler![
+            commands::boot,
+            commands::take_pending,
+            commands::access_status,
+            commands::request_access,
+            commands::list_accounts,
+            commands::set_calendar_visible,
+            commands::set_visible_only,
+            commands::set_default_calendar,
+            commands::default_calendar,
+            commands::events_in_range,
+            commands::event,
+            commands::create_event,
+            commands::update_event,
+            commands::delete_event,
+            commands::undo,
+            commands::redo,
+            commands::search_events,
+            commands::refresh,
+            commands::open_url,
+            commands::join,
+            commands::open_location,
+            commands::open_in_calendar,
+            commands::open_system_settings,
+            commands::get_config,
+            commands::set_config,
+            commands::set_session,
+            commands::open_config_file,
+            commands::reload_config,
+            commands::get_theme,
+            commands::list_themes,
+            commands::system_appearance,
+            commands::show_window,
+            commands::hide_window,
+            commands::show_context_menu,
+            commands::menubar_data,
+            commands::menubar_resize,
+            commands::menubar_action,
+            commands::quit,
+            commands::mcp_status,
+            commands::mcp_regenerate_token,
+            commands::mcp_activity,
+            commands::check_for_updates,
+            commands::answer_update,
+            commands::get_changelog,
+            commands::mark_changelog_seen,
+            commands::restart_app,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building horin")
+        .run(|app, event| match event {
+            RunEvent::Reopen { .. } => windows::open_main(app, None),
+            RunEvent::Exit => app.state::<AppState>().save_config(),
+            _ => {}
+        });
+}
+
+/// System notifications (store changes debounced, time zone, wake).
+fn on_signal(app: &AppHandle, signal: Signal) {
+    match signal {
+        Signal::StoreChanged => {
+            app.state::<AppState>()
+                .calendars
+                .spawn(eventkit::Store::invalidate);
+            let _ = app.emit("calendar://changed", ());
+        }
+        Signal::TimeZoneChanged => {
+            app.state::<AppState>()
+                .calendars
+                .spawn(eventkit::Store::invalidate);
+            let _ = app.emit("clock://timezone", clock::zone_name());
+        }
+        Signal::Woke => {
+            let _ = app.emit("clock://minute", clock::now_ms());
+            notify::check(app);
+        }
+    }
+    menubar::refresh(app);
+}
+
+/// Menu items go to the main window, opened first when it is hidden.
+fn on_menu_event(app: &AppHandle, event: &MenuEvent) {
+    let id = event.id().0.as_str();
+    if id == "close-window" {
+        let focused_popover = app
+            .get_webview_window(menubar::POPOVER)
+            .is_some_and(|w| w.is_visible().unwrap_or(false));
+        if focused_popover {
+            menubar::hide_popover(app);
+        } else {
+            windows::hide_main(app);
+        }
+        return;
+    }
+    if id.starts_with("ctx:") {
+        let _ = app.emit_to(windows::MAIN, "menu", id);
+        return;
+    }
+    let visible = app
+        .get_webview_window(windows::MAIN)
+        .is_some_and(|w| w.is_visible().unwrap_or(false));
+    if !visible {
+        windows::open_main(app, None);
+    }
+    if *lock(&app.state::<AppState>().main_ready) {
+        let _ = app.emit_to(windows::MAIN, "menu", id);
+    }
+}
+
+fn on_window_event(window: &Window, event: &WindowEvent) {
+    let app = window.app_handle();
+    if window.label() == menubar::POPOVER {
+        if let WindowEvent::Focused(false) = event {
+            menubar::popover_blurred(app);
+        }
+        return;
+    }
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            windows::hide_main(app);
+        }
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+            if let Some(w) = app.get_webview_window(window.label()) {
+                windows::remember_geometry(&w, app);
+            }
+        }
+        WindowEvent::Focused(true) => {
+            let _ = app.emit_to(windows::MAIN, "window://focused", ());
+        }
+        WindowEvent::ThemeChanged(_) => {
+            let _ = app.emit("theme://changed", windows::system_appearance());
+        }
+        WindowEvent::Destroyed => app.state::<AppState>().save_config(),
+        _ => {}
+    }
+}

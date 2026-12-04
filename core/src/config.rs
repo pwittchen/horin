@@ -1,0 +1,473 @@
+//! Loading and saving `~/.horin/config.toml` (SPEC.md §10).
+
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub app: AppConfig,
+    pub ui: UiConfig,
+    pub view: ViewConfig,
+    pub calendars: CalendarsConfig,
+    pub events: EventsConfig,
+    pub menubar: MenubarConfig,
+    pub mcp: McpConfig,
+    pub window: WindowConfig,
+    pub updates: UpdatesConfig,
+    pub notifications: NotificationsConfig,
+    pub session: SessionConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppConfig {
+    pub show_in_dock: bool,
+    pub launch_at_login: bool,
+    /// Accelerator toggling the main window from anywhere; empty disables it.
+    pub global_shortcut: String,
+    /// Keep the main web view alive while the window is hidden (SPEC.md §14).
+    pub keep_window_alive: bool,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            show_in_dock: true,
+            launch_at_login: false,
+            global_shortcut: "Ctrl+Alt+Cmd+C".into(),
+            keep_window_alive: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiConfig {
+    /// "horin" (built-in) or the name of a theme file.
+    pub theme: String,
+    pub mode: Mode,
+    pub sidebar_visible: bool,
+    pub sidebar_width: u32,
+    /// The details panel on the right (shown for the selected event).
+    pub details_visible: bool,
+    /// The upcoming events in the right pane while no event is selected.
+    pub show_upcoming: bool,
+    /// IANA time zones shown as clocks in the sidebar, in order (e.g. `America/New_York`).
+    pub time_zones: Vec<String>,
+}
+
+impl Default for UiConfig {
+    fn default() -> Self {
+        Self {
+            theme: "horin".into(),
+            mode: Mode::System,
+            sidebar_visible: true,
+            sidebar_width: 232,
+            details_visible: true,
+            show_upcoming: true,
+            time_zones: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct ViewConfig {
+    /// "day" | "week" | "month"
+    pub default_view: String,
+    /// "system" | "monday" | "sunday" | "saturday"
+    pub first_day_of_week: String,
+    /// "24h" (default) | "12h" (AM/PM)
+    pub time_format: String,
+    pub show_weekends: bool,
+    pub show_week_numbers: bool,
+    pub show_declined: bool,
+    pub day_start_hour: u32,
+    pub hour_height: u32,
+    /// IANA name; empty = off.
+    pub secondary_timezone: String,
+}
+
+impl Default for ViewConfig {
+    fn default() -> Self {
+        Self {
+            default_view: "week".into(),
+            first_day_of_week: "system".into(),
+            time_format: "24h".into(),
+            show_weekends: true,
+            show_week_numbers: false,
+            show_declined: true,
+            day_start_hour: 8,
+            hour_height: 48,
+            secondary_timezone: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CalendarsConfig {
+    /// `calendarIdentifier` values hidden in horin.
+    pub hidden: Vec<String>,
+    /// `calendarIdentifier` for new events; empty = system default.
+    pub default: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EventsConfig {
+    pub default_duration: u32,
+    /// Minutes before; -1 = none.
+    pub default_alert: i64,
+    pub snap_minutes: u32,
+}
+
+impl Default for EventsConfig {
+    fn default() -> Self {
+        Self {
+            default_duration: 30,
+            default_alert: 10,
+            snap_minutes: 15,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MenubarStyle {
+    #[default]
+    EventAndCountdown,
+    Countdown,
+    Icon,
+    Off,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct MenubarConfig {
+    pub style: MenubarStyle,
+    /// Empty = all visible calendars.
+    pub calendars: Vec<String>,
+    pub max_title_length: usize,
+    pub soon_minutes: i64,
+    pub lookahead_hours: i64,
+    pub today_only: bool,
+    pub skip_free: bool,
+    pub highlight_soon: bool,
+}
+
+impl Default for MenubarConfig {
+    fn default() -> Self {
+        Self {
+            style: MenubarStyle::EventAndCountdown,
+            calendars: vec![],
+            max_title_length: 24,
+            soon_minutes: 15,
+            lookahead_hours: 12,
+            today_only: true,
+            skip_free: false,
+            highlight_soon: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct McpConfig {
+    pub enabled: bool,
+    pub port: u16,
+    pub allow_changes: bool,
+    /// Calendars agents can see; empty = all.
+    pub calendars: Vec<String>,
+}
+
+impl Default for McpConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: 7387,
+            allow_changes: true,
+            calendars: vec![],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowConfig {
+    pub width: u32,
+    pub height: u32,
+    pub x: i32,
+    pub y: i32,
+}
+
+impl Default for WindowConfig {
+    fn default() -> Self {
+        Self {
+            width: 1200,
+            height: 780,
+            x: 0,
+            y: 0,
+        }
+    }
+}
+
+impl WindowConfig {
+    /// `x = 0, y = 0` means "never positioned": the window is centred instead.
+    pub fn has_position(&self) -> bool {
+        self.x != 0 || self.y != 0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdatesConfig {
+    pub check_automatically: bool,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self {
+            check_automatically: true,
+        }
+    }
+}
+
+/// Event notifications (SPEC.md §9).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotificationsConfig {
+    /// Show each event's alerts through Notification Center.
+    pub enabled: bool,
+}
+
+impl Default for NotificationsConfig {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// App-owned state (SPEC.md §10, `[session]`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_view: Option<String>,
+    /// `YYYY-MM-DD`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_seen_version: Option<String>,
+}
+
+/// `~/.horin`
+pub fn horin_dir() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".horin")
+}
+
+/// `~/.horin/config.toml`
+pub fn config_path() -> PathBuf {
+    horin_dir().join("config.toml")
+}
+
+/// Parses config text; missing keys fall back to defaults.
+pub fn parse(text: &str) -> Result<Config, toml::de::Error> {
+    let mut cfg: Config = toml::from_str(text)?;
+    // Only "12h" means AM/PM; anything else (including the old "system") is 24-hour.
+    if cfg.view.time_format != "12h" {
+        cfg.view.time_format = "24h".into();
+    }
+    Ok(cfg)
+}
+
+/// Parses a config file the user edited. Window geometry and the session are owned by the
+/// running app, so they are kept from `current`.
+pub fn parse_edited(text: &str, current: &Config) -> Result<Config, toml::de::Error> {
+    let mut cfg = parse(text)?;
+    cfg.window = current.window.clone();
+    cfg.session = current.session.clone();
+    Ok(cfg)
+}
+
+/// Loads the config. A missing file or missing keys get defaults, which are written back; a
+/// file that doesn't parse is left alone and defaults are used.
+pub fn load_from(path: &Path) -> Config {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let cfg = Config::default();
+            let _ = save_to(path, &cfg);
+            return cfg;
+        }
+        Err(e) => {
+            eprintln!("horin: cannot read {}: {e}", path.display());
+            return Config::default();
+        }
+    };
+    match parse(&text) {
+        Ok(cfg) => {
+            // Write missing keys back, but only when something is missing, so comments in a
+            // complete file survive.
+            if let Ok(full) = toml::to_string_pretty(&cfg)
+                && let (Ok(have), Ok(want)) =
+                    (text.parse::<toml::Table>(), full.parse::<toml::Table>())
+                && missing_keys(&have, &want)
+            {
+                let _ = save_to(path, &cfg);
+            }
+            cfg
+        }
+        Err(e) => {
+            eprintln!("horin: invalid {}: {}", path.display(), e.message());
+            Config::default()
+        }
+    }
+}
+
+/// Whether `want` has a key (in any table) that `have` lacks.
+fn missing_keys(have: &toml::Table, want: &toml::Table) -> bool {
+    want.iter()
+        .any(|(key, value)| match (have.get(key), value) {
+            (None, _) => true,
+            (Some(toml::Value::Table(h)), toml::Value::Table(w)) => missing_keys(h, w),
+            _ => false,
+        })
+}
+
+pub fn save_to(path: &Path, cfg: &Config) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let text = toml::to_string_pretty(cfg).map_err(io::Error::other)?;
+    // Write to a temp file and rename, so a crash never leaves a half-written config.
+    let tmp = path.with_extension("toml.tmp");
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn time_format_is_24h_unless_12h() {
+        assert_eq!(Config::default().view.time_format, "24h");
+        let old = parse("[view]\ntime_format = \"system\"\n").unwrap();
+        assert_eq!(old.view.time_format, "24h");
+        let ampm = parse("[view]\ntime_format = \"12h\"\n").unwrap();
+        assert_eq!(ampm.view.time_format, "12h");
+    }
+
+    fn tempdir_path() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "horin-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn defaults_match_spec() {
+        let cfg = Config::default();
+        assert!(cfg.app.show_in_dock);
+        assert_eq!(cfg.app.global_shortcut, "Ctrl+Alt+Cmd+C");
+        assert_eq!(cfg.ui.theme, "horin");
+        assert_eq!(cfg.ui.sidebar_width, 232);
+        assert_eq!(cfg.view.default_view, "week");
+        assert_eq!(cfg.view.hour_height, 48);
+        assert_eq!(cfg.view.day_start_hour, 8);
+        assert_eq!(cfg.events.default_duration, 30);
+        assert_eq!(cfg.events.default_alert, 10);
+        assert_eq!(cfg.menubar.style, MenubarStyle::EventAndCountdown);
+        assert_eq!(cfg.menubar.max_title_length, 24);
+        assert!(!cfg.mcp.enabled);
+        assert_eq!(cfg.mcp.port, 7387);
+        assert!(cfg.mcp.allow_changes);
+        assert_eq!(cfg.window.width, 1200);
+    }
+
+    #[test]
+    fn roundtrips() {
+        let mut cfg = Config::default();
+        cfg.menubar.style = MenubarStyle::Countdown;
+        cfg.calendars.hidden = vec!["a".into()];
+        cfg.session.last_view = Some("month".into());
+        let text = toml::to_string_pretty(&cfg).unwrap();
+        assert!(text.contains("style = \"countdown\""));
+        assert_eq!(parse(&text).unwrap(), cfg);
+    }
+
+    #[test]
+    fn missing_file_gets_defaults_written() {
+        let dir = tempdir_path();
+        let path = dir.join("config.toml");
+        assert_eq!(load_from(&path), Config::default());
+        assert!(path.exists());
+    }
+
+    #[test]
+    fn missing_keys_are_written_back() {
+        let dir = tempdir_path();
+        let path = dir.join("config.toml");
+        fs::write(&path, "[ui]\ntheme = \"nord\"\n").unwrap();
+        let cfg = load_from(&path);
+        assert_eq!(cfg.ui.theme, "nord");
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("[menubar]"));
+    }
+
+    #[test]
+    fn complete_file_is_not_rewritten() {
+        let dir = tempdir_path();
+        let path = dir.join("config.toml");
+        let mut text = String::from("# mine\n");
+        text.push_str(&toml::to_string_pretty(&Config::default()).unwrap());
+        fs::write(&path, &text).unwrap();
+        load_from(&path);
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+
+    #[test]
+    fn invalid_file_is_left_alone() {
+        let dir = tempdir_path();
+        let path = dir.join("config.toml");
+        fs::write(&path, "[ui]\ntheme = 1\n").unwrap();
+        assert_eq!(load_from(&path), Config::default());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "[ui]\ntheme = 1\n");
+    }
+
+    #[test]
+    fn edited_config_keeps_window_and_session() {
+        let mut current = Config::default();
+        current.window.width = 999;
+        current.session.last_view = Some("day".into());
+        let cfg =
+            parse_edited("[window]\nwidth = 1\n[view]\nhour_height = 60\n", &current).unwrap();
+        assert_eq!(cfg.window.width, 999);
+        assert_eq!(cfg.session.last_view.as_deref(), Some("day"));
+        assert_eq!(cfg.view.hour_height, 60);
+    }
+}

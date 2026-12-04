@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>horin</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar" aria-label="Calendars">
+        <div class="pane-top" data-tauri-drag-region>
+          <button id="btn-sidebar-in" class="icon-btn" type="button" title="Hide sidebar (⌘\)" aria-label="Hide sidebar"></button>
+          <span class="spacer" data-tauri-drag-region></span>
+          <button id="btn-search" class="icon-btn" type="button" title="Search and commands (⌘K)" aria-label="Search"></button>
+          <button id="btn-new" class="icon-btn" type="button" title="New event (C)" aria-label="New event"></button>
+        </div>
+        <div id="minimonth" class="minimonth"></div>
+        <nav id="calendars"></nav>
+        <section id="clocks" class="clocks" aria-label="Time zones"></section>
+        <div class="sidebar-foot">
+          <button id="btn-settings" class="foot-btn" type="button" title="Settings (⌘,)"></button>
+          <button id="btn-appearance" class="icon-btn" type="button" title="Appearance (⌘⇧L)" aria-label="Appearance"></button>
+        </div>
+      </aside>
+      <div id="sidebar-divider" role="separator" aria-orientation="vertical"></div>
+
+      <main id="main">
+        <header id="titlebar" data-tauri-drag-region>
+          <button id="btn-sidebar" class="icon-btn" type="button" title="Show sidebar (⌘\)" aria-label="Show sidebar"></button>
+          <span class="spacer" data-tauri-drag-region></span>
+          <span id="view-switch"></span>
+          <button id="btn-today" class="text-btn" type="button" title="Today (T)">Today</button>
+          <button id="btn-prev" class="icon-btn" type="button" title="Previous (K)" aria-label="Previous"></button>
+          <button id="btn-next" class="icon-btn" type="button" title="Next (J)" aria-label="Next"></button>
+          <button id="btn-details" class="icon-btn" type="button" title="Show right pane (⌘⌥\)" aria-label="Show right pane"></button>
+        </header>
+        <div class="period-row" data-tauri-drag-region>
+          <h1 id="period" data-tauri-drag-region></h1>
+        </div>
+        <div id="view"></div>
+      </main>
+
+      <aside id="details" aria-label="Details">
+        <div class="pane-top" data-tauri-drag-region>
+          <button id="btn-find" class="search-field" type="button" title="Search events (⌘K)"></button>
+          <button id="btn-details-in" class="icon-btn" type="button" title="Hide right pane (⌘⌥\)" aria-label="Hide right pane"></button>
+        </div>
+        <div id="details-body"></div>
+      </aside>
+    </div>
+
+    <section id="onboarding" hidden></section>
+
+    <section id="about" class="panel-scrim" tabindex="-1" hidden>
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="about-title">
+        <header class="panel-head" data-tauri-drag-region>
+          <h2 id="about-title" data-tauri-drag-region>About</h2>
+          <button id="about-close" class="icon-btn" type="button" title="Close (Esc)" aria-label="Close About"></button>
+        </header>
+        <div id="about-body" class="panel-body"></div>
+      </div>
+    </section>
+
+    <section id="whatsnew" class="panel-scrim" tabindex="-1" hidden>
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="whatsnew-title">
+        <header class="panel-head" data-tauri-drag-region>
+          <h2 id="whatsnew-title" data-tauri-drag-region>What's New</h2>
+          <button id="whatsnew-close" class="icon-btn" type="button" title="Close (Esc)" aria-label="Close What's New"></button>
+        </header>
+        <div id="whatsnew-body" class="panel-body"></div>
+      </div>
+    </section>
+
+    <section id="settings" class="panel-scrim" tabindex="-1" hidden>
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <header class="panel-head" data-tauri-drag-region>
+          <h2 id="settings-title" data-tauri-drag-region>Settings</h2>
+          <button id="settings-close" class="icon-btn" type="button" title="Close (Esc)" aria-label="Close Settings"></button>
+        </header>
+        <div id="settings-body" class="panel-body"></div>
+      </div>
+    </section>
+
+    <div id="toast" role="status"></div>
+  </body>
+</html>

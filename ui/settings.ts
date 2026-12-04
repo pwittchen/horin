@@ -1,0 +1,532 @@
+// Settings (SPEC.md §10): a panel of controls for `~/.horin/config.toml`, each change applied
+// right away. Tabs: General, Appearance, Calendar, Menu Bar, MCP, Accounts.
+
+import { api, message, type Config, type McpInfo, type MenubarStyle } from "./api";
+import { DEFAULT_ALERT_CHOICES } from "./alerts";
+import { Dropdown, type DropdownOption } from "./dropdown";
+import { icons } from "./icons";
+import { el, state, writableCalendars } from "./state";
+import { effectiveMode, isLegacyTheme } from "./theme";
+import { formatTime } from "./time";
+
+export interface SettingsCallbacks {
+  exit: () => void;
+  editFile: () => void;
+  /** A control changed: `edit` updates a copy of the config, which is then saved and applied. */
+  change: (edit: (cfg: Config) => void) => void;
+  checkUpdates: () => void;
+  toast: (text: string) => void;
+}
+
+const TABS: [name: string, icon: string][] = [
+  ["General", icons.general],
+  ["Appearance", icons.appearance],
+  ["Calendar", icons.calendar],
+  ["Menu Bar", icons.menubar],
+  ["MCP", icons.plug],
+  ["Accounts", icons.account],
+];
+
+export const STYLES: [MenubarStyle, string][] = [
+  ["event_and_countdown", "Event and countdown"],
+  ["countdown", "Countdown"],
+  ["icon", "Icon only"],
+  ["off", "Off"],
+];
+
+interface NumberSpec {
+  min: number;
+  max: number;
+  step: number;
+}
+
+export class Settings {
+  private syncs: (() => void)[] = [];
+  private dropdowns: Dropdown[] = [];
+  private tab = 0;
+  private themes: string[] = [];
+
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly body: HTMLElement,
+    private readonly cb: SettingsCallbacks,
+  ) {
+    root.addEventListener("click", (e) => {
+      if (e.target === root) this.cb.exit();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (this.open && e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        this.cb.exit();
+      }
+    });
+  }
+
+  get open(): boolean {
+    return !this.root.hidden;
+  }
+
+  hide(): void {
+    for (const d of this.dropdowns) d.hide();
+    this.root.hidden = true;
+  }
+
+  /** Opens the panel, on `tab` when given (e.g. "MCP"). */
+  show(themes: string[], tab?: string): void {
+    this.themes = themes;
+    if (tab) this.tab = Math.max(0, TABS.findIndex(([n]) => n === tab));
+    this.draw();
+    this.root.hidden = false;
+    this.root.focus();
+  }
+
+  /** Brings the controls up to date after the config changed elsewhere. */
+  sync(): void {
+    if (this.open) for (const s of this.syncs) s();
+  }
+
+  /** Redraws the shown tab (the account list or MCP status changed). */
+  refresh(tab: string): void {
+    if (this.open && TABS[this.tab][0] === tab) this.draw();
+  }
+
+  private draw(): void {
+    for (const d of this.dropdowns) d.hide();
+    this.syncs = [];
+    this.dropdowns = [];
+    const tabs = el("div", "settings-tabs");
+    tabs.setAttribute("role", "tablist");
+    TABS.forEach(([name, icon], i) => {
+      const t = el("button", "settings-tab");
+      t.type = "button";
+      t.setAttribute("role", "tab");
+      t.setAttribute("aria-selected", String(i === this.tab));
+      t.innerHTML = icon;
+      t.append(name);
+      t.addEventListener("click", () => {
+        this.tab = i;
+        this.draw();
+      });
+      tabs.append(t);
+    });
+    const section = el("div", "settings-section");
+    section.append(...this.content(TABS[this.tab][0]));
+    this.body.replaceChildren(tabs, section);
+    for (const s of this.syncs) s();
+  }
+
+  private get cfg(): Config {
+    return state.cfg;
+  }
+
+  private content(tab: string): HTMLElement[] {
+    switch (tab) {
+      case "General":
+        return this.general();
+      case "Appearance":
+        return this.appearance();
+      case "Calendar":
+        return this.calendar();
+      case "Menu Bar":
+        return this.menubar();
+      case "MCP":
+        return this.mcp();
+      default:
+        return this.accounts();
+    }
+  }
+
+  private general(): HTMLElement[] {
+    const updates = el("button", "btn small", "Check Now…");
+    updates.type = "button";
+    updates.addEventListener("click", () => this.cb.checkUpdates());
+    return [
+      this.toggle("Show in Dock", (c) => c.app.show_in_dock, (c, v) => (c.app.show_in_dock = v)),
+      this.toggle("Launch at login", (c) => c.app.launch_at_login, (c, v) => (c.app.launch_at_login = v)),
+      this.text("Global shortcut", "e.g. Ctrl+Alt+Cmd+C", (c) => c.app.global_shortcut, (c, v) => (c.app.global_shortcut = v)),
+      this.toggle(
+        "Keep window in memory when hidden",
+        (c) => c.app.keep_window_alive,
+        (c, v) => (c.app.keep_window_alive = v),
+      ),
+      this.toggle(
+        "Check for updates automatically",
+        (c) => c.updates.check_automatically,
+        (c, v) => (c.updates.check_automatically = v),
+      ),
+      settingsRow("Updates", updates),
+      this.fileNote(),
+    ];
+  }
+
+  private appearance(): HTMLElement[] {
+    return [
+      this.select(
+        "Theme",
+        ["horin", ...this.themes.filter((t) => t !== "horin")].map((t) => [t, t]),
+        (c) => (isLegacyTheme(c.ui.theme) ? "horin" : c.ui.theme),
+        (c, theme) => {
+          c.ui.mode = effectiveMode(c.ui.theme, c.ui.mode);
+          c.ui.theme = theme;
+        },
+      ),
+      this.select(
+        "Appearance",
+        [
+          ["system", "System"],
+          ["light", "Light"],
+          ["dark", "Dark"],
+        ],
+        (c) => effectiveMode(c.ui.theme, c.ui.mode),
+        (c, v) => (c.ui.mode = v as Config["ui"]["mode"]),
+      ),
+      this.toggle("Show sidebar", (c) => c.ui.sidebar_visible, (c, v) => (c.ui.sidebar_visible = v)),
+      this.toggle("Show right pane", (c) => c.ui.details_visible, (c, v) => (c.ui.details_visible = v)),
+      this.toggle(
+        "Show upcoming events in the right pane",
+        (c) => c.ui.show_upcoming,
+        (c, v) => (c.ui.show_upcoming = v),
+      ),
+      this.number("Hour height (px)", { min: 32, max: 96, step: 4 }, (c) => c.view.hour_height, (c, v) => (c.view.hour_height = v)),
+      this.fileNote(),
+    ];
+  }
+
+  private calendar(): HTMLElement[] {
+    const cals: DropdownOption[] = writableCalendars().map((c) => [c.id, c.title, c.account]);
+    const hours: DropdownOption[] = [...Array(24).keys()].map((h) => [String(h), formatTime(new Date(2026, 0, 1, h).getTime())]);
+    return [
+      this.select(
+        "Default view",
+        [
+          ["day", "Day"],
+          ["week", "Week"],
+          ["month", "Month"],
+        ],
+        (c) => c.view.default_view,
+        (c, v) => (c.view.default_view = v as Config["view"]["default_view"]),
+      ),
+      this.select(
+        "First day of week",
+        [
+          ["system", "System"],
+          ["monday", "Monday"],
+          ["sunday", "Sunday"],
+          ["saturday", "Saturday"],
+        ],
+        (c) => c.view.first_day_of_week,
+        (c, v) => (c.view.first_day_of_week = v as Config["view"]["first_day_of_week"]),
+      ),
+      this.select(
+        "Time format",
+        [
+          ["24h", "24-hour (14:00)"],
+          ["12h", "AM/PM (2:00 PM)"],
+        ],
+        (c) => c.view.time_format,
+        (c, v) => (c.view.time_format = v as Config["view"]["time_format"]),
+      ),
+      this.toggle("Show weekends", (c) => c.view.show_weekends, (c, v) => (c.view.show_weekends = v)),
+      this.toggle("Show week numbers", (c) => c.view.show_week_numbers, (c, v) => (c.view.show_week_numbers = v)),
+      this.toggle("Show declined events", (c) => c.view.show_declined, (c, v) => (c.view.show_declined = v)),
+      this.select("Scroll to hour", hours, (c) => String(c.view.day_start_hour), (c, v) => (c.view.day_start_hour = Number(v))),
+      this.text(
+        "Second time zone",
+        "e.g. America/New_York",
+        (c) => c.view.secondary_timezone,
+        (c, v) => (c.view.secondary_timezone = v),
+        (v) => !v || validZone(v),
+      ),
+      ...(cals.length
+        ? [this.select("Default calendar", cals, (c) => c.calendars.default || (cals[0]?.[0] ?? ""), (c, v) => (c.calendars.default = v))]
+        : []),
+      this.number("Default duration (min)", { min: 5, max: 480, step: 5 }, (c) => c.events.default_duration, (c, v) => (c.events.default_duration = v)),
+      this.select("Default alert", DEFAULT_ALERT_CHOICES, (c) => String(c.events.default_alert), (c, v) => (c.events.default_alert = Number(v))),
+      this.toggle("Show notifications for event alerts", (c) => c.notifications.enabled, (c, v) => (c.notifications.enabled = v)),
+      this.select(
+        "Snap to",
+        [
+          ["5", "5 minutes"],
+          ["10", "10 minutes"],
+          ["15", "15 minutes"],
+          ["30", "30 minutes"],
+        ],
+        (c) => String(c.events.snap_minutes),
+        (c, v) => (c.events.snap_minutes = Number(v)),
+      ),
+    ];
+  }
+
+  private menubar(): HTMLElement[] {
+    const grid = el("div", "styles-grid");
+    grid.setAttribute("role", "radiogroup");
+    for (const [style, label] of STYLES) {
+      const card = el("button", "style-card");
+      card.type = "button";
+      card.setAttribute("role", "radio");
+      card.append(mockBar(style), el("span", "label", label));
+      card.addEventListener("click", () => this.cb.change((c) => (c.menubar.style = style)));
+      this.syncs.push(() => card.setAttribute("aria-checked", String(this.cfg.menubar.style === style)));
+      grid.append(card);
+    }
+    return [
+      el("div", "settings-heading", "Style"),
+      grid,
+      el("div", "settings-heading", "Next event"),
+      this.number("Title length", { min: 8, max: 60, step: 1 }, (c) => c.menubar.max_title_length, (c, v) => (c.menubar.max_title_length = v)),
+      this.number("“Soon” window (min)", { min: 1, max: 120, step: 1 }, (c) => c.menubar.soon_minutes, (c, v) => (c.menubar.soon_minutes = v)),
+      this.number("Look ahead (hours)", { min: 1, max: 48, step: 1 }, (c) => c.menubar.lookahead_hours, (c, v) => (c.menubar.lookahead_hours = v)),
+      this.toggle("Today only", (c) => c.menubar.today_only, (c, v) => (c.menubar.today_only = v)),
+      this.toggle("Skip events marked free", (c) => c.menubar.skip_free, (c, v) => (c.menubar.skip_free = v)),
+      this.toggle("Highlight when starting soon", (c) => c.menubar.highlight_soon, (c, v) => (c.menubar.highlight_soon = v)),
+      this.calendarFilter("Calendars", (c) => c.menubar.calendars, (c, v) => (c.menubar.calendars = v)),
+    ];
+  }
+
+  private mcp(): HTMLElement[] {
+    const status = el("span", "status-line", "…");
+    const info = el("div");
+    const activity = el("ul", "activity");
+    const load = async () => {
+      let m: McpInfo;
+      try {
+        m = await api.mcpStatus();
+      } catch (e) {
+        status.textContent = message(e);
+        return;
+      }
+      status.className = `status-line ${m.running ? "on" : m.error ? "error" : ""}`;
+      status.textContent = m.running ? `Running on ${m.url}` : m.error ? m.error : "Off";
+      info.replaceChildren();
+      if (this.cfg.mcp.enabled) {
+        info.append(
+          el("div", "settings-heading", "Add to Claude Code"),
+          code(m.command, this.cb.toast),
+          el("div", "settings-heading", "Other clients (JSON)"),
+          code(m.json, this.cb.toast),
+        );
+        const regen = el("button", "btn small", "Regenerate Token");
+        regen.type = "button";
+        regen.addEventListener("click", async () => {
+          try {
+            await api.mcpRegenerateToken();
+            this.cb.toast("New token: update your clients' configuration");
+            void load();
+          } catch (e) {
+            this.cb.toast(message(e));
+          }
+        });
+        info.append(settingsRow("Bearer token (in the Keychain)", regen));
+      }
+      const items = await api.mcpActivity().catch(() => []);
+      activity.replaceChildren(
+        ...(items.length
+          ? items
+              .slice()
+              .reverse()
+              .map((a) => {
+                const li = el("li");
+                li.append(el("span", "t", formatTime(a.time)), el("span", "s", `${a.client} · ${a.tool}${a.summary ? ` — ${a.summary}` : ""}`));
+                return li;
+              })
+          : [el("li", "", "No activity yet.")]),
+      );
+    };
+    void load();
+    return [
+      el(
+        "p",
+        "settings-para",
+        "A local MCP server lets AI clients such as Claude Code read your calendars and, if allowed, create and change events. It listens on 127.0.0.1 only and needs a token.",
+      ),
+      this.toggle("Enable MCP server", (c) => c.mcp.enabled, (c, v) => (c.mcp.enabled = v)),
+      settingsRow("Status", status),
+      this.number("Port", { min: 1024, max: 65535, step: 1 }, (c) => c.mcp.port, (c, v) => (c.mcp.port = v)),
+      this.toggle("Allow creating and changing events", (c) => c.mcp.allow_changes, (c, v) => (c.mcp.allow_changes = v)),
+      this.calendarFilter("Calendars", (c) => c.mcp.calendars, (c, v) => (c.mcp.calendars = v)),
+      info,
+      el("div", "settings-heading", "Recent activity"),
+      activity,
+    ];
+  }
+
+  private accounts(): HTMLElement[] {
+    const list = el("ul", "acct-list");
+    for (const a of state.accounts) {
+      const li = el("li");
+      li.append(el("strong", "", a.title), el("span", "note", `  ${a.kind}`));
+      const cals = el("div", "cals");
+      for (const c of a.calendars) {
+        const s = el("span", "");
+        const dot = el("span", "d-dot");
+        s.style.setProperty("--cal", c.color);
+        s.append(dot, c.title + (c.writable ? "" : " (read-only)"));
+        cals.append(s);
+      }
+      li.append(cals);
+      list.append(li);
+    }
+    if (!state.accounts.length) list.append(el("li", "note", "No accounts. Calendar access may be off."));
+    const open = el("button", "btn small", "Open Internet Accounts…");
+    open.type = "button";
+    open.addEventListener("click", () => void api.openSystemSettings("accounts"));
+    const privacy = el("button", "btn small", "Privacy Settings…");
+    privacy.type = "button";
+    privacy.addEventListener("click", () => void api.openSystemSettings("privacy"));
+    const refresh = el("button", "btn small", "Refresh");
+    refresh.type = "button";
+    refresh.addEventListener("click", () => void api.refresh());
+    const buttons = el("div", "form-buttons");
+    buttons.style.justifyContent = "flex-start";
+    buttons.append(open, privacy, refresh);
+    return [
+      el(
+        "p",
+        "settings-para",
+        "horin shows the calendars of the accounts set up in System Settings → Internet Accounts. Add or remove accounts there; horin never asks you to sign in.",
+      ),
+      list,
+      buttons,
+    ];
+  }
+
+  // ---- controls ----
+
+  private fileNote(): HTMLElement {
+    const file = el("div", "settings-file");
+    const edit = el("button", "settings-link", "Edit as Text File");
+    edit.type = "button";
+    edit.addEventListener("click", () => this.cb.editFile());
+    file.append(el("span", "", "Saved to ~/.horin/config.toml"), edit);
+    return file;
+  }
+
+  private toggle(label: string, get: (c: Config) => boolean, set: (c: Config, v: boolean) => void): HTMLElement {
+    const input = el("input", "settings-switch");
+    input.type = "checkbox";
+    input.addEventListener("change", () => this.cb.change((c) => set(c, input.checked)));
+    this.syncs.push(() => (input.checked = get(this.cfg)));
+    return settingsRow(label, input);
+  }
+
+  private select(label: string, options: DropdownOption[], get: (c: Config) => string, set: (c: Config, v: string) => void): HTMLElement {
+    const dd = new Dropdown(options, (v) => this.cb.change((c) => set(c, v)));
+    this.dropdowns.push(dd);
+    this.syncs.push(() => (dd.value = get(this.cfg)));
+    return settingsRow(label, dd.el);
+  }
+
+  private number(label: string, spec: NumberSpec, get: (c: Config) => number, set: (c: Config, v: number) => void): HTMLElement {
+    const input = el("input");
+    input.type = "number";
+    input.min = String(spec.min);
+    input.max = String(spec.max);
+    input.step = String(spec.step);
+    input.addEventListener("change", () => {
+      const raw = Number(input.value);
+      if (!Number.isFinite(raw)) {
+        input.value = String(get(this.cfg));
+        return;
+      }
+      const v = Math.min(spec.max, Math.max(spec.min, Math.round(raw / spec.step) * spec.step));
+      input.value = String(v);
+      this.cb.change((c) => set(c, v));
+    });
+    this.syncs.push(() => {
+      if (document.activeElement !== input) input.value = String(get(this.cfg));
+    });
+    return settingsRow(label, input);
+  }
+
+  private text(
+    label: string,
+    placeholder: string,
+    get: (c: Config) => string,
+    set: (c: Config, v: string) => void,
+    valid: (v: string) => boolean = () => true,
+  ): HTMLElement {
+    const input = el("input");
+    input.type = "text";
+    input.placeholder = placeholder;
+    input.spellcheck = false;
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") input.blur();
+    });
+    input.addEventListener("change", () => {
+      const v = input.value.trim();
+      if (!valid(v)) {
+        this.cb.toast(`“${v}” isn't valid`);
+        input.value = get(this.cfg);
+        return;
+      }
+      this.cb.change((c) => set(c, v));
+    });
+    this.syncs.push(() => {
+      if (document.activeElement !== input) input.value = get(this.cfg);
+    });
+    return settingsRow(label, input);
+  }
+
+  /** A multi-choice list of calendars; none chosen means the visible ones. */
+  private calendarFilter(label: string, get: (c: Config) => string[], set: (c: Config, v: string[]) => void): HTMLElement {
+    const all: DropdownOption[] = [["", "Visible calendars"], ...state.accounts.flatMap((a) => a.calendars.map((c): DropdownOption => [c.id, c.title, a.title]))];
+    const dd = new Dropdown(
+      all,
+      (id) => {
+        const cur = get(this.cfg);
+        const next = id === "" ? [] : cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+        this.cb.change((c) => set(c, next));
+      },
+      {
+        checked: (id) => (id === "" ? get(this.cfg).length === 0 : get(this.cfg).includes(id)),
+        keepOpen: (id) => id !== "",
+      },
+    );
+    this.dropdowns.push(dd);
+    this.syncs.push(() => {
+      const ids = get(this.cfg);
+      dd.el.textContent = ids.length === 0 ? "Visible calendars" : ids.length === 1 ? (state.calendars.get(ids[0])?.title ?? "1 calendar") : `${ids.length} calendars`;
+    });
+    return settingsRow(label, dd.el);
+  }
+}
+
+function settingsRow(label: string, control: HTMLElement): HTMLElement {
+  const row = el("div", "settings-row");
+  row.append(el("label", "", label), control);
+  return row;
+}
+
+function code(textValue: string, toast: (t: string) => void): HTMLElement {
+  const box = el("div", "code", textValue);
+  const copy = el("button", "btn small", "Copy");
+  copy.type = "button";
+  copy.addEventListener("click", () => {
+    void navigator.clipboard.writeText(textValue).then(() => toast("Copied"));
+  });
+  box.append(copy);
+  return box;
+}
+
+/** A preview of the menu bar item in `style`. */
+export function mockBar(style: MenubarStyle): HTMLElement {
+  const bar = el("div", "mock-bar");
+  if (style === "off") {
+    bar.classList.add("off");
+    bar.textContent = "No menu bar item";
+    return bar;
+  }
+  bar.innerHTML = icons.calendar;
+  if (style === "event_and_countdown") bar.append("Design review · in 12m");
+  else if (style === "countdown") bar.append("in 12m");
+  return bar;
+}
+
+function validZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
