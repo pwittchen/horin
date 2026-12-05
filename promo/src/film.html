@@ -120,7 +120,7 @@ const T = {
   themes: [29.2, 33.4],  // theme roulette
   black: 33.4,           // cut to black
   tag: [33.9, 36.6],     // "time, on your terms."
-  url: [36.8, 40.5],     // github.com/pwittchen/horin
+  url: [36.8, 40.5],     // horin.app
   end: 40.5,
 };
 const CUES = []; // sound cues for the soundtrack: { t, kind }
@@ -350,7 +350,7 @@ cam.themes = lt => {
 const tag = document.createElement("div"); tag.className = "card"; tag.style.setProperty("--accent", "#ff6369");
 tag.innerHTML = `<span>time, on your <em>terms.</em></span>`; film.append(tag);
 const url = document.createElement("div"); url.className = "card"; film.append(url);
-const URL_TEXT = "github.com/pwittchen/horin", URL0 = 0.55, URLDT = 0.06;
+const URL_TEXT = "horin.app", URL0 = 0.55, URLDT = 0.06;
 for (let i = 0; i < URL_TEXT.length; i++) CUES.push({ t: T.url[0] + URL0 + i * URLDT + hash(i, 5) * 0.025, kind: "key" });
 CUES.push({ t: T.black, kind: "cut" });
 

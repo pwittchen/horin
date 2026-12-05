@@ -7,6 +7,8 @@ const [cuesPath, outPath] = process.argv.slice(2);
 const { duration, cues } = JSON.parse(readFileSync(cuesPath, "utf8"));
 const SR = 48000, N = Math.ceil((duration + 0.2) * SR);
 const L = new Float32Array(N), R = new Float32Array(N);
+const KL = new Float32Array(N), KR = new Float32Array(N); // key clicks: their own bus, mixed in at a fixed level after normalising
+const KEY_PEAK = 0.3; // peak level of the loudest key click in the final mix (the rest peaks at 0.84)
 
 let seed = 7;
 const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -20,7 +22,8 @@ function bandpass(f, q) {
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
   return x => { const y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
 }
-const add = (i, v, pan = 0) => { if (i >= 0 && i < N) { L[i] += v * (1 - Math.max(0, pan)); R[i] += v * (1 + Math.min(0, pan)); } };
+let BL = L, BR = R; // the bus add() writes to
+const add = (i, v, pan = 0) => { if (i >= 0 && i < N) { BL[i] += v * (1 - Math.max(0, pan)); BR[i] += v * (1 + Math.min(0, pan)); } };
 
 /* drone: a low hum, cut dead at the black */
 const cut = cues.find(c => c.kind === "cut")?.t ?? duration;
@@ -117,8 +120,8 @@ const SHOTS = {
     const f = 4000 + rnd() * 5000, pan = rnd() * 1.6 - 0.8, g = 0.04 + rnd() * 0.05;
     for (let k = 0; k < 0.012 * SR; k++) add(at + k, g * Math.exp(-k / (0.0018 * SR)) * Math.sin(2 * Math.PI * f * k / SR), pan);
   },
-  key(at, big = false) { // a keyboard click: bright press over a low thock
-    const bp = bandpass(2600 + rnd() * 1400, 1.4), g = (big ? 0.5 : 0.32) * (0.75 + rnd() * 0.5), pan = rnd() * 0.3 - 0.15;
+  key(at, big = false) { // a keyboard click: soft, muted press over a low thock
+    const bp = bandpass(1700 + rnd() * 700, 1.4), g = (big ? 0.3 : 0.18) * (0.75 + rnd() * 0.5), pan = rnd() * 0.3 - 0.15;
     for (let k = 0; k < 0.06 * SR; k++) {
       const t = k / SR;
       const click = bp(white()) * Math.exp(-t / 0.004) * 3;
@@ -142,11 +145,16 @@ const SHOTS = {
     for (let k = 0; k < 0.9 * SR; k++) { const t = k / SR; add(at + k, 0.32 * Math.sin(2 * Math.PI * (52 - 14 * t) * t) * Math.exp(-t / 0.22) * smooth(t / 0.003)); }
   },
 };
-for (const c of cues) SHOTS[c.kind]?.(Math.round(c.t * SR));
+for (const c of cues) {
+  [BL, BR] = c.kind === "key" || c.kind === "enter" ? [KL, KR] : [L, R];
+  SHOTS[c.kind]?.(Math.round(c.t * SR));
+}
 
 /* gentle fade at the very end, normalise to -1.5 dBFS, write 16-bit PCM */
-for (let i = 0; i < N; i++) { const g = Math.min(1, (N - i) / (0.4 * SR)); L[i] *= g; R[i] *= g; }
-let peak = 0; for (let i = 0; i < N; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
+let peak = 0, kpeak = 0;
+for (let i = 0; i < N; i++) { peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); kpeak = Math.max(kpeak, Math.abs(KL[i]), Math.abs(KR[i])); }
+const kg = kpeak ? KEY_PEAK / 0.84 * peak / kpeak : 0;
+for (let i = 0; i < N; i++) { const g = Math.min(1, (N - i) / (0.4 * SR)); L[i] = (L[i] + KL[i] * kg) * g; R[i] = (R[i] + KR[i] * kg) * g; }
 const gain = 0.84 / peak;
 const buf = Buffer.alloc(44 + N * 4);
 buf.write("RIFF", 0); buf.writeUInt32LE(36 + N * 4, 4); buf.write("WAVE", 8); buf.write("fmt ", 12);
