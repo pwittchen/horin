@@ -1136,6 +1136,7 @@ function applyConfig(cfg: Config, previous: Config | null): void {
   const root = document.documentElement;
   root.style.setProperty("--hour", `${cfg.view.hour_height}px`);
   root.style.setProperty("--sidebar-width", `${cfg.ui.sidebar_width}px`);
+  root.dataset.today = cfg.ui.today_style;
   els.sidebar.hidden = !cfg.ui.sidebar_visible;
   els.divider.hidden = !cfg.ui.sidebar_visible;
   document.body.classList.toggle("no-sidebar", !cfg.ui.sidebar_visible);

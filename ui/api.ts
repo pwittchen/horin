@@ -11,7 +11,7 @@ export type Access = "not-determined" | "denied" | "restricted" | "write-only" |
 
 export interface Config {
   app: { show_in_dock: boolean; launch_at_login: boolean; global_shortcut: string; keep_window_alive: boolean };
-  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; show_upcoming: boolean; group_upcoming: boolean; time_zones: string[] };
+  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; show_upcoming: boolean; group_upcoming: boolean; today_style: "rounded" | "circle"; time_zones: string[] };
   view: {
     default_view: View;
     first_day_of_week: "system" | "monday" | "sunday" | "saturday";

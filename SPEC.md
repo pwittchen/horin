@@ -545,6 +545,7 @@ sidebar_width = 232
 details_visible = true        # the right pane (event details)
 show_upcoming = true          # upcoming events in the right pane when no event is selected
 group_upcoming = true         # group them under Today, Tomorrow, This weekend, Next week, ...
+today_style = "rounded"       # today's marker: "rounded" (rounded square) | "circle"
 time_zones = []               # world clocks in the sidebar, e.g. ["America/New_York", "San Francisco=America/Los_Angeles"]
 
 [view]

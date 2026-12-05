@@ -67,6 +67,8 @@ pub struct UiConfig {
     pub show_upcoming: bool,
     /// Headings in the upcoming list: Today, Tomorrow, This weekend, Later this week, ...
     pub group_upcoming: bool,
+    /// The marker on today's date: "rounded" (default, a rounded square) | "circle".
+    pub today_style: String,
     /// IANA time zones shown as clocks in the sidebar, in order (e.g. `America/New_York`).
     pub time_zones: Vec<String>,
 }
@@ -81,6 +83,7 @@ impl Default for UiConfig {
             details_visible: true,
             show_upcoming: true,
             group_upcoming: true,
+            today_style: "rounded".into(),
             time_zones: Vec::new(),
         }
     }
@@ -299,6 +302,10 @@ pub fn parse(text: &str) -> Result<Config, toml::de::Error> {
     if cfg.view.time_format != "12h" {
         cfg.view.time_format = "24h".into();
     }
+    // Only "circle" changes the today marker; anything else is the rounded square.
+    if cfg.ui.today_style != "circle" {
+        cfg.ui.today_style = "rounded".into();
+    }
     Ok(cfg)
 }
 
@@ -378,6 +385,15 @@ mod tests {
         assert_eq!(old.view.time_format, "24h");
         let ampm = parse("[view]\ntime_format = \"12h\"\n").unwrap();
         assert_eq!(ampm.view.time_format, "12h");
+    }
+
+    #[test]
+    fn today_style_is_rounded_unless_circle() {
+        assert_eq!(Config::default().ui.today_style, "rounded");
+        let odd = parse("[ui]\ntoday_style = \"square\"\n").unwrap();
+        assert_eq!(odd.ui.today_style, "rounded");
+        let circle = parse("[ui]\ntoday_style = \"circle\"\n").unwrap();
+        assert_eq!(circle.ui.today_style, "circle");
     }
 
     fn tempdir_path() -> PathBuf {

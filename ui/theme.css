@@ -597,6 +597,31 @@ body.no-sidebar #titlebar {
   background: #fff;
 }
 
+/* [ui] today_style = "circle": today's marker is a circle instead of a rounded square
+   (sidebar mini month, day/week headers, month cells, year view). */
+[data-today="circle"] .mm-day.today,
+[data-today="circle"] .ym-day.today {
+  border-radius: 50%;
+}
+
+[data-today="circle"] .day-head.today .num,
+[data-today="circle"] .cell.today .cell-num {
+  width: var(--today-size);
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+}
+
+[data-today="circle"] .day-head.today .num {
+  --today-size: 24px;
+  height: 24px;
+}
+
+[data-today="circle"] .cell.today .cell-num {
+  --today-size: 22px;
+  height: 22px;
+}
+
 /* ---- sidebar: calendars ---- */
 
 #calendars {

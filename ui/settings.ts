@@ -199,6 +199,15 @@ export class Settings {
         (c) => c.ui.group_upcoming,
         (c, v) => (c.ui.group_upcoming = v),
       ),
+      this.select(
+        "Today marker",
+        [
+          ["rounded", "Rounded square"],
+          ["circle", "Circle"],
+        ],
+        (c) => c.ui.today_style,
+        (c, v) => (c.ui.today_style = v as Config["ui"]["today_style"]),
+      ),
       this.number("Hour height (px)", { min: 32, max: 96, step: 4 }, (c) => c.view.hour_height, (c, v) => (c.view.hour_height = v)),
       this.fileNote(),
     ];
