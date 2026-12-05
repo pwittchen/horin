@@ -1,16 +1,21 @@
 name: CI
 
 # Checks every push to master and every pull request. Commits that touch only Markdown files
-# (README.md, SPEC.md, ...) don't run it. Release builds (signed, notarized) are release.yml.
+# (README.md, SPEC.md, ...) or the website (deployed by deploy-website.yml) don't run it.
+# Release builds (signed, notarized) are release.yml.
 on:
   push:
     branches: [master]
     paths-ignore:
       - '**.md'
+      - 'website/**'
+      - '.github/workflows/deploy-website.yml'
   pull_request:
     branches: [master]
     paths-ignore:
       - '**.md'
+      - 'website/**'
+      - '.github/workflows/deploy-website.yml'
   workflow_dispatch:
 
 permissions:
