@@ -429,13 +429,13 @@ button.install-cmd code {
 .note { margin: 18px 0 0; font-size: 13px; line-height: 1.7; color: var(--text-muted); }
 
 /* ---- showcase: the horin window (week view) ---- */
-.showcase { max-width: 1060px; margin: 0 auto; padding-top: 24px; padding-bottom: 140px; perspective: 1400px; }
+.showcase { max-width: 1060px; margin: 0 auto; padding-top: 24px; padding-bottom: 140px; }
 
-/* The window rises, straightens and grows in as it scrolls into view (scroll-driven where the
+/* The window rises and grows in, flat, as it scrolls into view (scroll-driven where the
    browser supports it, a one-off transition elsewhere). */
 .js .hw {
   opacity: 0;
-  transform: translateY(64px) rotateX(14deg) scale(0.92);
+  transform: translateY(48px) scale(0.94);
   transform-origin: 50% 0;
   transition: opacity 1.1s var(--ease), transform 1.3s var(--ease);
 }
@@ -447,11 +447,11 @@ button.install-cmd code {
     transition: none;
     animation: window-in linear both;
     animation-timeline: view();
-    animation-range: entry 0% cover 40%;
+    animation-range: entry 0% entry 50%;
   }
 }
 @keyframes window-in {
-  from { opacity: 0; transform: translateY(64px) rotateX(14deg) scale(0.92); }
+  from { opacity: 0; transform: translateY(48px) scale(0.94); }
   to { opacity: 1; transform: none; }
 }
 
