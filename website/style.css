@@ -103,6 +103,7 @@ section { padding: 0 24px; }
 .c-tool { color: var(--c-green); font-weight: 600; }
 .c-blue { color: var(--cal-blue); }
 .c-red { color: var(--cal-red); }
+.c-orange { color: var(--cal-orange); }
 .c-green { color: var(--cal-green); }
 .c-purple { color: var(--cal-purple); }
 
@@ -137,6 +138,17 @@ section { padding: 0 24px; }
 .nav-links a { display: flex; align-items: center; color: var(--text-muted); transition: color 0.2s; }
 .nav-links a svg { width: 16px; height: 16px; flex: none; }
 .nav-links a:hover { color: var(--text); text-decoration: none; }
+.nav-links a .dot {
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+  opacity: 0.85;
+  transition: transform 0.2s var(--ease), opacity 0.2s;
+}
+.nav-links a:hover .dot { transform: scale(1.3); opacity: 1; }
 
 .theme-toggle {
   display: grid;
