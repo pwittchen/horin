@@ -6,6 +6,8 @@ import { el } from "./state";
 
 export const RELEASES_PAGE = "https://github.com/pwittchen/horin/releases";
 
+const WEBSITE = "https://horin.app";
+
 const SOURCE_CODE = "https://github.com/pwittchen/horin";
 
 export interface AboutCallbacks {
@@ -74,7 +76,7 @@ export class About extends Panel {
     const actions = el("p", "about-links");
     actions.append(link("Check for Updates…", "#", "checkUpdates"));
     const source = el("p", "about-links");
-    source.append(link("source code", SOURCE_CODE));
+    source.append(link("horin.app", WEBSITE), dot(), link("source code", SOURCE_CODE));
     const author = el("p", "about-links");
     author.append("made by Piotr Wittchen", dot(), link("wittchen.io", "https://wittchen.io"));
     this.body.replaceChildren(
