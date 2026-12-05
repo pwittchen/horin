@@ -6,6 +6,8 @@
 
 <p align="center">time, on your terms. a minimalistic, fast, native calendar for macOS, built in Rust with Tauri.</p>
 
+<p align="center"><a href="https://horin.app"><b>horin.app</b></a></p>
+
 <p align="center">
   <a href="https://github.com/pwittchen/horin/actions/workflows/ci.yml"><img src="https://github.com/pwittchen/horin/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
