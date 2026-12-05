@@ -4,7 +4,9 @@
 
 <h1 align="center">horin</h1>
 
-<p align="center">time, on your terms. a minimalistic, fast, native calendar for macOS, built in Rust with Tauri.</p>
+<p align="center">a minimalistic, fast, native calendar for macOS</p>
+
+<p align="center">time, on your terms.</p>
 
 <p align="center"><a href="https://horin.app"><b>horin.app</b></a></p>
 
