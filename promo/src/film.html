@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>horin promo film</title>
+<link rel="stylesheet" href="app.css" />
+<style>
+  /* 1920x1080 film. window.renderFrame(t) draws the frame at t seconds; render-video.sh captures it. */
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  #film { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  .scene { position: absolute; inset: 0; overflow: hidden; perspective: 1700px; perspective-origin: 50% 50%; display: none; }
+  .obj { position: absolute; left: 0; top: 0; }
+  .obj > .layer { position: absolute; left: 0; top: 0; }
+  .win { box-shadow: 0 0 0 1px rgb(0 0 0 / 60%), 0 40px 120px rgb(0 0 0 / 70%); }
+  #px { position: absolute; inset: 0; }
+  .desk { width: 1600px; height: 900px; position: relative; overflow: hidden; border-radius: 14px;
+          background: radial-gradient(900px 700px at 70% 20%, #2a1d2a, transparent 70%), radial-gradient(800px 600px at 10% 90%, #141a2c, transparent 70%), #0c0c0f; }
+  .desk > * { position: absolute; }
+  .label { position: absolute; left: 56px; bottom: 48px; font: 15px/1 ui-monospace, "SF Mono", Menlo, monospace; color: rgb(255 255 255 / 55%); display: flex; gap: 10px; align-items: center; }
+  .label i { width: 8px; height: 8px; border-radius: 50%; background: var(--a); }
+  .card { position: absolute; inset: 0; display: grid; place-items: center; font: 500 30px/1 ui-monospace, "SF Mono", Menlo, monospace; color: #ececec; letter-spacing: 0.01em; }
+  .card .cur { display: inline-block; width: 0.6em; height: 1.1em; vertical-align: -0.2em; background: #ececec; margin-left: 2px; }
+  .card em { font-style: normal; color: var(--accent); }
+  #grain { position: absolute; inset: 0; width: 1920px; height: 1080px; mix-blend-mode: overlay; opacity: 0.1; pointer-events: none; }
+  #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 75% at 50% 50%, transparent 45%, rgb(0 0 0 / 70%) 100%); }
+</style>
+</head>
+<body>
+<div id="film"></div>
+<script src="app.js"></script>
+<script>
+const W = 1920, H = 1080, FPS = 30;
+const film = document.getElementById("film");
+
+/* ---------- math ---------- */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const easeIO = x => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const lerp = (a, b, k) => a + (b - a) * k;
+function hash(a, b = 0, c = 0) { // deterministic 0..1
+  let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+// Keyframes: [[t, {props}], ...]. Scale (s) interpolates in log space; everything eases in and out.
+function kf(t, frames) {
+  if (t <= frames[0][0]) return { ...frames[0][1] };
+  for (let i = 0; i < frames.length - 1; i++) {
+    const [t0, a] = frames[i], [t1, b] = frames[i + 1];
+    if (t <= t1) {
+      const k = easeIO((t - t0) / (t1 - t0)), o = {};
+      for (const key of Object.keys(a)) {
+        const bv = key in b ? b[key] : a[key];
+        o[key] = key === "s" ? Math.exp(lerp(Math.log(a[key]), Math.log(bv), k)) : lerp(a[key], bv, k);
+      }
+      return o;
+    }
+  }
+  return { ...frames[frames.length - 1][1] };
+}
+// Keyframe props carry forward, so each frame only names what changes.
+function fill(frames) { let acc = {}; return frames.map(([t, p]) => [t, acc = { ...acc, ...p }]); }
+
+/* ---------- camera scenes ----------
+   A scene holds one flat object (an app window, a desktop) twice: a blurred copy, and a sharp copy masked to an
+   ellipse around the focus point. The object turns about the camera target, which stays at the centre of the frame. */
+const SCENES = [];
+function camScene({ start, end, w, h, content, cam, label }) {
+  const el = document.createElement("div"); el.className = "scene";
+  const obj = document.createElement("div"); obj.className = "obj"; obj.style.width = w + "px"; obj.style.height = h + "px";
+  const soft = document.createElement("div"); soft.className = "layer";
+  const sharp = document.createElement("div"); sharp.className = "layer";
+  obj.append(soft, sharp); el.append(obj); film.append(el);
+  let lbl = null;
+  if (label) { lbl = document.createElement("div"); lbl.className = "label"; el.append(lbl); }
+  let last = null;
+  const sc = {
+    start, end, el,
+    set(html) { if (html !== last) { soft.innerHTML = sharp.innerHTML = last = html; } },
+    // Centre of an element inside the object, in object pixels (measured with the object untransformed).
+    at(sel, dx = 0, dy = 0) {
+      const prev = obj.style.transform; obj.style.transform = "none"; el.style.display = "block";
+      const o = obj.getBoundingClientRect(), r = sharp.querySelector(sel).getBoundingClientRect();
+      obj.style.transform = prev;
+      return [r.left - o.left + r.width / 2 + dx, r.top - o.top + r.height / 2 + dy];
+    },
+    update(t) {
+      const lt = t - start;
+      sc.set(content(lt));
+      const c = cam(lt);
+      const fx = c.fx ?? c.px, fy = c.fy ?? c.py;
+      obj.style.left = (W / 2 - c.px) + "px"; obj.style.top = (H / 2 - c.py) + "px";
+      obj.style.transformOrigin = `${c.px}px ${c.py}px`;
+      obj.style.transform = `rotateX(${c.rx}deg) rotateY(${c.ry}deg) rotateZ(${c.rz}deg) scale(${c.s})`;
+      soft.style.filter = `blur(${(c.blur / c.s).toFixed(2)}px) brightness(${c.dim ?? 0.8})`;
+      const m = `radial-gradient(ellipse ${c.fr * (c.fa ?? 1.6)}px ${c.fr}px at ${fx}px ${fy}px, #000 35%, transparent 100%)`;
+      sharp.style.webkitMaskImage = sharp.style.maskImage = m;
+      sharp.style.opacity = clamp(c.sharp ?? 1);
+      el.style.opacity = clamp(c.op ?? 1);
+      if (lbl && label) { const L = label(lt); lbl.innerHTML = L ? `<i></i>${L.name}` : ""; lbl.style.setProperty("--a", L ? L.a : "transparent"); }
+    },
+  };
+  SCENES.push(sc);
+  return sc;
+}
+// Fade a scene in and out, with a rack focus: the sharp copy arrives after the fade-in and leaves before the fade-out.
+const env = (lt, len, fin = 0.45, fout = 0.45) => ({
+  op: Math.min(ease(lt / fin), ease((len - lt) / fout)),
+  sharp: Math.min(ease((lt - 0.15) / 0.6), ease((len - lt - 0.1) / 0.5)),
+});
+
+/* ---------- timeline (seconds) ---------- */
+const T = {
+  px: [0, 5.8],          // subpixel macro
+  pull: [4.9, 11.2],     // pull back from today's date
+  week: [11.0, 15.8],    // sweep across the week
+  pal: [15.6, 20.4],     // command palette
+  bar: [20.2, 24.8],     // menu bar
+  mcp: [24.6, 29.4],     // MCP: an agent books time
+  themes: [29.2, 33.4],  // theme roulette
+  black: 33.4,           // cut to black
+  tag: [33.9, 36.6],     // "time, on your terms."
+  url: [36.8, 40.5],     // github.com/pwittchen/horin
+  end: 40.5,
+};
+const CUES = []; // sound cues for the soundtrack: { t, kind }
+
+/* ---------- 1. subpixels ---------- */
+const pxCanvas = document.createElement("canvas"); pxCanvas.id = "px"; pxCanvas.width = W; pxCanvas.height = H;
+const pxScene = document.createElement("div"); pxScene.className = "scene"; pxScene.append(pxCanvas); film.append(pxScene);
+const glow = document.createElement("canvas"); glow.width = W; glow.height = H;
+const BM = 44; // the bitmap: today's date in the mini month, a red disc with a white 4
+const bm = (() => {
+  const c = document.createElement("canvas"); c.width = c.height = BM; const g = c.getContext("2d");
+  g.fillStyle = "#161618"; g.fillRect(0, 0, BM, BM);
+  g.fillStyle = "#ff6369"; g.beginPath(); g.arc(BM / 2, BM / 2, 16.5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#fff"; g.font = "700 25px -apple-system, 'SF Pro Text', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText("4", BM / 2 + 0.5, BM / 2 + 1.5);
+  return g.getImageData(0, 0, BM, BM).data;
+})();
+const SUB = ["255,52,48", "60,225,90", "80,128,255"];
+function drawPixels(t) {
+  const g = pxCanvas.getContext("2d");
+  g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.filter = "none";
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  const k = ease(t / 5.8);
+  const c = Math.exp(lerp(Math.log(120), Math.log(9), Math.pow(clamp(t / 5.8), 1.25))); // pixels per bitmap pixel
+  const cx = lerp(26.5, BM / 2, easeIO(t / 5.2)), cy = lerp(17.5, BM / 2, easeIO(t / 5.2));
+  const i0 = Math.floor(cx - W / 2 / c) - 1, i1 = Math.ceil(cx + W / 2 / c) + 1;
+  const j0 = Math.floor(cy - H / 2 / c) - 1, j1 = Math.ceil(cy + H / 2 / c) + 1;
+  const tick = Math.floor(t * 9);
+  const LV = 24, paths = SUB.map(() => Array.from({ length: LV + 1 }, () => new Path2D()));
+  const bw = c / 3 * 0.6, bh = c * 0.84;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    // Outside the bitmap the screen carries on in the sidebar colour (the bitmap's corner).
+    const bi = clamp(i, 0, BM - 1), bj = clamp(j, 0, BM - 1);
+    // A pixel lights up between 1.1s and 3.6s, in a ragged sweep from the left.
+    const on = ease((t - 1.1 - (clamp(i, -8, BM + 8) / BM) * 1.4 - hash(i, j, 7) * 1.1) / 0.35);
+    const x = W / 2 + (i - cx) * c, y = H / 2 + (j - cy) * c;
+    for (let s = 0; s < 3; s++) {
+      let v = bm[(bj * BM + bi) * 4 + s] / 255;
+      v = 0.045 + v * on * 0.95;
+      // Stray subpixels flicker in the dark before the image arrives.
+      if (hash(i * 3 + s, j, tick) > 0.9965 - 0.004 * (1 - k)) v = Math.max(v, 0.5 + 0.5 * hash(i, j, tick + 1)) * (1 - 0.6 * on);
+      const lv = Math.round(clamp(v) * LV);
+      if (lv > 0) paths[s][lv].rect(x + s * c / 3 + (c / 3 - bw) / 2, y + (c - bh) / 2, bw, bh);
+    }
+  }
+  for (let s = 0; s < 3; s++) for (let lv = 1; lv <= LV; lv++) {
+    g.fillStyle = `rgba(${SUB[s]},${(lv / LV).toFixed(3)})`; g.fill(paths[s][lv]);
+  }
+  // Bloom.
+  const gg = glow.getContext("2d"); gg.clearRect(0, 0, W, H); gg.drawImage(pxCanvas, 0, 0);
+  g.globalCompositeOperation = "lighter"; g.filter = `blur(${Math.max(2, c * 0.35)}px)`; g.globalAlpha = 0.7; g.drawImage(glow, 0, 0);
+  g.filter = `blur(${Math.max(6, c * 1.2)}px)`; g.globalAlpha = 0.35; g.drawImage(glow, 0, 0);
+  g.globalCompositeOperation = "source-over"; g.filter = "none"; g.globalAlpha = 1;
+  pxScene.style.opacity = Math.min(ease(t / 0.8), 1 - ease((t - 4.9) / 0.9));
+  // A soft defocus as we hand over to the real window.
+  pxCanvas.style.filter = `blur(${(ease((t - 4.6) / 1.2) * 10).toFixed(2)}px)`;
+}
+for (let n = 0; n < 26; n++) CUES.push({ t: 0.25 + hash(n, 99) * 3.3, kind: "tick" });
+
+/* ---------- 2. pull back from today's date ---------- */
+const WW = 1400, WH = 880;
+const pull = camScene({ start: T.pull[0], end: T.pull[1], w: WW, h: WH, content: () => win({ w: WW, h: WH, now: 14.33 }), cam: lt => cam.pull(lt) });
+const cam = {};
+pull.set(win({ w: WW, h: WH }));
+const today = pull.at(".mm .today"), heads = pull.at(".heads .today");
+cam.pull = lt => {
+  const len = T.pull[1] - T.pull[0];
+  const c = kf(lt, fill([
+    [0, { px: today[0], py: today[1], s: 11, rx: 0, ry: 0, rz: 0, blur: 22, fr: 26, fa: 1, dim: 0.75 }],
+    [1.2, { s: 7 }],
+    [len, { px: 640, py: 360, s: 1.32, rx: 18, ry: -22, rz: -4, blur: 8, fr: 560, fa: 1.5 }],
+  ]));
+  const e = env(lt, len, 0.9, 0.5); c.op = e.op; c.sharp = Math.min(ease((lt - 0.5) / 1.2), ease((len - lt - 0.1) / 0.5));
+  return c;
+};
+
+/* ---------- 3. the week ---------- */
+const week = camScene({ start: T.week[0], end: T.week[1], w: WW, h: WH, content: () => win({ w: WW, h: WH }), cam: lt => cam.week(lt) });
+week.set(win({ w: WW, h: WH }));
+const mon = week.at(".grid .col:nth-child(2)", 0, -120), fri = week.at(".grid .col:nth-child(6) .now");
+cam.week = lt => {
+  const len = T.week[1] - T.week[0];
+  const c = kf(lt, fill([
+    [0, { px: mon[0], py: mon[1], s: 2.0, rx: 34, ry: -8, rz: -7, blur: 11, fr: 300, fa: 2.2, dim: 0.78 }],
+    [len, { px: fri[0], py: fri[1], s: 1.75, rx: 30, ry: 6, rz: -3 }],
+  ]));
+  return { ...c, ...env(lt, len) };
+};
+
+/* ---------- 4. command palette ---------- */
+const QUERY = "design";
+const KEY0 = 0.9, KEYDT = 0.17;
+for (let i = 0; i < QUERY.length; i++) CUES.push({ t: T.pal[0] + KEY0 + i * KEYDT + hash(i, 3) * 0.04, kind: "key" });
+CUES.push({ t: T.pal[0] + 2.75, kind: "key" }, { t: T.pal[0] + 3.3, kind: "enter" });
+function palette(lt) {
+  const n = clamp(Math.floor((lt - KEY0) / KEYDT) + 1, 0, QUERY.length);
+  const q = QUERY.slice(0, n), sel = lt > 2.75 ? 1 : 0, rows = n >= 3;
+  const r = (i, c, title, right) => `<div class="row ${sel === i ? "on" : ""}" style="--c:var(--cal-${c})"><i></i>${title}<span class="r">${right}</span></div>`;
+  const caret = (lt % 1) < 0.55 || n < QUERY.length ? `<span class="caret"></span>` : `<span class="caret" style="opacity:0"></span>`;
+  return win({ w: WW, h: WH, overlay: `<div class="scrim"></div>
+    <div class="palette" style="width:620px">
+      <div class="q">${q ? q : `<span style="color:var(--text-muted)">Search events and commands</span>`}${caret}</div>
+      ${rows ? `<div class="grp">Events</div>
+        ${r(0, "purple", "Design review", "Today · 15:00")}
+        ${r(1, "purple", "Design review", "Mon 30 Nov · 11:00")}
+        ${r(2, "blue", "Design system sync", "Thu 10 Dec · 10:00")}
+        <div class="grp">Commands</div>
+        <div class="row" style="--c:transparent"><i></i>Switch Theme…<span class="r"><kbd>⌘⇧T</kbd></span></div>`
+      : `<div class="grp">Recent</div>
+        <div class="row" style="--c:transparent"><i></i>Go to Today<span class="r"><kbd>T</kbd></span></div>
+        <div class="row" style="--c:transparent"><i></i>New Event<span class="r"><kbd>C</kbd></span></div>
+        <div class="row" style="--c:transparent"><i></i>Switch Theme…<span class="r"><kbd>⌘⇧T</kbd></span></div>`}
+      <div style="height:8px"></div>
+    </div>` });
+}
+const pal = camScene({ start: T.pal[0], end: T.pal[1], w: WW, h: WH, content: palette, cam: lt => cam.pal(lt) });
+pal.set(palette(9));
+const palQ = pal.at(".palette .q"), palRow = pal.at(".palette .row.on");
+cam.pal = lt => {
+  const len = T.pal[1] - T.pal[0];
+  const c = kf(lt, fill([
+    [0, { px: palQ[0] - 60, py: palQ[1] + 30, s: 1.5, rx: 20, ry: 20, rz: 3, blur: 10, fr: 210, fa: 2.4, dim: 0.72 }],
+    [2.2, { px: palQ[0], py: palQ[1] + 50, s: 1.75, rx: 14, ry: 12, rz: 1.5 }],
+    [len, { px: palRow[0] + 40, py: palRow[1], s: 2.0, rx: 10, ry: 4, rz: 0, fr: 170 }],
+  ]));
+  return { ...c, ...env(lt, len) };
+};
+
+/* ---------- 5. menu bar ---------- */
+const ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>`;
+function desk(lt) {
+  const mins = lt < 2.2 ? 12 : 11; // the countdown ticks over
+  return `<div class="desk">
+    <div class="menubar"><span></span><span style="font-weight:700">horin</span><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span><span class="sp"></span>
+      <span class="item horin">${ICON}Design review · in ${mins}m</span>
+      <span class="item">Fri 4 Dec&nbsp;&nbsp;14:${mins === 12 ? "48" : "49"}</span></div>
+    <div style="right:150px;top:56px;transform:scale(1.25);transform-origin:top right" class="pop">
+      <div class="hd"><b>Today</b><span>Friday, 4 December</span></div>
+      <div class="next">
+        <div class="lbl">Next · in ${mins} min</div>
+        <div class="ttl">Design review</div>
+        <div class="meta"><span>15:00 – 16:00 · Google Meet</span><span class="join">Join</span></div>
+      </div>
+      <div class="row past" style="--c:#5b8def"><i></i><span class="tm">09:00 – 09:30</span>Standup</div>
+      <div class="row past" style="--c:#ff6369"><i></i><span class="tm">11:00 – 12:00</span>Ship 0.1.2</div>
+      <div class="row past" style="--c:#f0913e"><i></i><span class="tm">13:00 – 14:15</span>Deep work</div>
+      <div class="row" style="--c:#3fb970"><i></i><span class="tm">17:30 – 18:30</span>Run with Kasia</div>
+      <div class="row" style="--c:#5b8def"><i></i><span class="tm">19:00 – 21:00</span>Dinner at Oda</div>
+      <div class="ft"><span>Open horin</span><span>⌘K to search</span></div>
+    </div>
+  </div>`;
+}
+const bar = camScene({ start: T.bar[0], end: T.bar[1], w: 1600, h: 900, content: desk, cam: lt => cam.bar(lt) });
+bar.set(desk(0));
+const item = bar.at(".menubar .item.horin"), join = bar.at(".pop .join"), nextCard = bar.at(".pop .next");
+cam.bar = lt => {
+  const len = T.bar[1] - T.bar[0];
+  const c = kf(lt, fill([
+    [0, { px: item[0] - 30, py: item[1] + 6, s: 3.0, rx: 26, ry: 18, rz: -2, blur: 12, fr: 120, fa: 2.6, dim: 0.75 }],
+    [1.8, { px: item[0], py: item[1] + 40, s: 2.5, rx: 22, ry: 10 }],
+    [len, { px: nextCard[0] + 40, py: nextCard[1] + 10, s: 2.0, rx: 14, ry: -14, rz: 1, fr: 190, fa: 1.8 }],
+  ]));
+  return { ...c, ...env(lt, len) };
+};
+
+/* ---------- 6. MCP: an agent books time ---------- */
+const PROMPT = "Find me 90 minutes on Thursday afternoon and block it for writing the blog post.";
+const TYPE0 = 0.35, TYPEDT = 0.022;
+const TOOLS = [1.95, 2.3, 2.6, 2.95, 3.35];
+for (let i = 0; i < PROMPT.length; i += 3) CUES.push({ t: T.mcp[0] + TYPE0 + i * TYPEDT, kind: "key" });
+CUES.push({ t: T.mcp[0] + 2.95, kind: "pop" });
+function mcpView(lt) {
+  const n = clamp(Math.floor((lt - TYPE0) / TYPEDT), 0, PROMPT.length);
+  const shown = i => lt >= TOOLS[i];
+  const term = `<div class="term" style="width:720px">
+    <div class="bar"><div class="lights"><b></b><b></b><b></b></div><div class="ttl">claude</div></div>
+    <div class="body" style="min-height:330px">
+      <div><span class="p">&gt;</span> <span class="user">${PROMPT.slice(0, n)}</span>${n < PROMPT.length ? `<span style="display:inline-block;width:9px;height:18px;background:#d4d4d8;vertical-align:-3px"></span>` : ""}</div>
+      <div class="gap"></div>
+      <div class="tool" style="opacity:${+shown(0)}">⏺ <b>horin</b> · find_free_time <span class="dim">(Thu 3 Dec, 12:00–18:00)</span></div>
+      <div class="tool" style="opacity:${+shown(1)}">&nbsp; ⎿ <span class="ok">12:00–16:30 free</span></div>
+      <div class="tool" style="opacity:${+shown(2)}">⏺ <b>horin</b> · create_event <span class="dim">(Write blog post, 14:00)</span></div>
+      <div class="tool" style="opacity:${+shown(3)}">&nbsp; ⎿ <span class="ok">created in Personal</span></div>
+      <div class="gap"></div>
+      <div style="opacity:${+shown(4)}">Done. <span class="user">Write blog post</span> is on Thursday,<br>14:00–15:30. Press ⌘Z in horin to undo.</div>
+    </div></div>`;
+  const added = lt >= TOOLS[3];
+  const w = win({ w: 1300, h: 820, from: 9, to: 18,
+    extra: added ? [[3, 14, 1.5, "Blog post", "green", "added by Claude"]] : [], hot: added ? { title: "Blog post" } : null });
+  return `<div style="position:relative;width:2100px;height:820px"><div style="position:absolute;left:0;top:190px">${term}</div><div style="position:absolute;left:800px;top:0">${w}</div></div>`;
+}
+const mcp = camScene({ start: T.mcp[0], end: T.mcp[1], w: 2100, h: 820, content: mcpView, cam: lt => cam.mcp(lt) });
+mcp.set(mcpView(9));
+const termMid = mcp.at(".term .body", 0, -40), hot = mcp.at(".ev.hot");
+cam.mcp = lt => {
+  const len = T.mcp[1] - T.mcp[0];
+  const c = kf(lt, fill([
+    [0, { px: termMid[0], py: termMid[1], s: 1.55, rx: 12, ry: 24, rz: -2, blur: 10, fr: 260, fa: 1.9, dim: 0.75 }],
+    [2.6, { px: termMid[0] + 90, py: termMid[1] + 20, s: 1.5, rx: 10, ry: 16 }],
+    [len, { px: hot[0], py: hot[1], s: 1.75, rx: 16, ry: -18, rz: 2, fr: 230 }],
+  ]));
+  return { ...c, ...env(lt, len) };
+};
+
+/* ---------- 7. themes ---------- */
+const ROULETTE = [["rose-pine"], ["gruvbox"], ["tokyo-night"], ["catppuccin"], ["everforest"], ["nord"], ["kanagawa"], ["1984"], ["horin"]];
+const SLOT = (T.themes[1] - T.themes[0] - 0.3) / ROULETTE.length;
+ROULETTE.forEach((_, i) => i && CUES.push({ t: T.themes[0] + 0.15 + i * SLOT, kind: "click" }));
+const pick = lt => ROULETTE[clamp(Math.floor((lt - 0.15) / SLOT), 0, ROULETTE.length - 1)];
+const themes = camScene({
+  start: T.themes[0], end: T.themes[1], w: WW, h: WH,
+  content: lt => { const [n, light] = pick(lt); return win({ theme: n, light, w: WW, h: WH }); },
+  cam: lt => cam.themes(lt),
+  label: lt => { const [n, light] = pick(lt); const th = light ? LIGHT[n] : THEMES[n]; return { name: `${n}${light ? " · light" : ""}`, a: th.accent }; },
+});
+cam.themes = lt => {
+  const len = T.themes[1] - T.themes[0];
+  const c = kf(lt, fill([
+    [0, { px: 760, py: 430, s: 1.12, rx: 20, ry: -26, rz: -4, blur: 7, fr: 520, fa: 1.6, dim: 0.8 }],
+    [len, { px: 840, py: 450, s: 1.22, rx: 16, ry: -16, rz: -3 }],
+  ]));
+  const e = env(lt, len, 0.45, 0.08); // ends on a hard cut to black
+  return { ...c, ...e, sharp: Math.min(ease((lt - 0.15) / 0.6), 1) };
+};
+
+/* ---------- 8, 9. cards ---------- */
+const tag = document.createElement("div"); tag.className = "card"; tag.style.setProperty("--accent", "#ff6369");
+tag.innerHTML = `<span>time, on your <em>terms.</em></span>`; film.append(tag);
+const url = document.createElement("div"); url.className = "card"; film.append(url);
+const URL_TEXT = "github.com/pwittchen/horin", URL0 = 0.55, URLDT = 0.06;
+for (let i = 0; i < URL_TEXT.length; i++) CUES.push({ t: T.url[0] + URL0 + i * URLDT + hash(i, 5) * 0.025, kind: "key" });
+CUES.push({ t: T.black, kind: "cut" });
+
+/* ---------- finishing: grain, vignette, fades ---------- */
+const vig = document.createElement("div"); vig.id = "vignette"; film.append(vig);
+const grain = document.createElement("canvas"); grain.id = "grain"; grain.width = 480; grain.height = 270; film.append(grain);
+const noise = grain.getContext("2d").createImageData(480, 270);
+function drawGrain(f) {
+  const d = noise.data;
+  for (let i = 0; i < d.length; i += 4) { const v = hash(i, f, 11) * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  grain.getContext("2d").putImageData(noise, 0, 0);
+}
+
+window.renderFrame = function (t) {
+  const f = Math.round(t * FPS);
+  pxScene.style.display = t < T.px[1] ? "block" : "none";
+  if (t < T.px[1]) drawPixels(t);
+  for (const sc of SCENES) {
+    const on = t >= sc.start && t < sc.end;
+    sc.el.style.display = on ? "block" : "none";
+    if (on) sc.update(t);
+  }
+  const lt = t - T.tag[0], tl = T.tag[1] - T.tag[0];
+  tag.style.opacity = t >= T.tag[0] && t < T.tag[1] ? Math.min(ease(lt / 0.7), ease((tl - lt) / 0.6)) : 0;
+  const ut = t - T.url[0];
+  if (t >= T.url[0]) {
+    const n = clamp(Math.floor((ut - URL0) / URLDT) + 1, 0, URL_TEXT.length);
+    const typing = n > 0 && n < URL_TEXT.length;
+    const blink = typing || ut < URL0 ? true : (ut % 1.0) < 0.55;
+    url.innerHTML = `<span>${URL_TEXT.slice(0, n)}<span class="cur" style="opacity:${blink ? 1 : 0}"></span></span>`;
+    url.style.opacity = Math.min(1, ease((T.end - t) / 0.5));
+  } else url.style.opacity = 0;
+  drawGrain(f);
+  vig.style.opacity = t >= T.black ? 0 : 1;
+};
+window.FILM = { duration: T.end, fps: FPS, cues: CUES.sort((a, b) => a.t - b.t) };
+</script>
+</body>
+</html>
