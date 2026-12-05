@@ -1,0 +1,10 @@
+{
+  "name": "horin-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --hot ./index.html",
+    "build": "bun build ./index.html --outdir=dist --minify && cp llms.txt llms-full.txt robots.txt og.png dist/",
+    "preview": "bun run build && bun ./serve.ts"
+  }
+}
