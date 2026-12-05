@@ -109,7 +109,6 @@ const far = (i) => (i < firstShown || i > firstShown + 2 ? " far" : "");
 
 function buildWeek() {
   win.style.setProperty("--hours", TO - FROM);
-  $("period").innerHTML = `${monthName(today)} <span>${today.getFullYear()}</span>`;
 
   $("heads").innerHTML = "<div></div>" + Array.from({ length: 7 }, (_, i) => {
     const d = dayAt(i);
@@ -125,7 +124,7 @@ function buildWeek() {
       `<div class="t">${title}</div><div class="s">${fmt(s)} – ${fmt(s + dur)}</div>` +
       `${badge ? `<span class="badge">${badge}</span>` : ""}</div>`).join("");
     const nowLine = d === todayIdx ? '<div class="hw-now" id="now"></div>' : "";
-    return `<div class="hw-col${d > 4 ? " weekend" : ""}${far(d)}">${evs}${nowLine}</div>`;
+    return `<div class="hw-col${d > 4 ? " weekend" : ""}${d === todayIdx ? " is-today" : ""}${far(d)}">${evs}${nowLine}</div>`;
   }).join("");
   $("grid").innerHTML = `<div class="hw-gutter">${gutter}</div>${cols}`;
 
@@ -170,6 +169,160 @@ function tick() {
 buildWeek();
 tick();
 setTimeout(() => { tick(); setInterval(tick, 60_000); }, (60 - now.getSeconds()) * 1000);
+
+// ---------------------------------------------------------------------------------------------
+// View switcher: Day, Week, Month and Year, by a click on the segment or D / W / M / Y while the
+// preview is on screen. Week and day show this week's events; any other week repeats the same
+// routine, with a day's events thinned out by a hash of its date so the month and year vary.
+const hash = (n) => {
+  let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+};
+function eventsOn(d) {
+  const w = (d.getDay() + 6) % 7;
+  const list = EVENTS.filter((e) => e[0] === w);
+  if (d >= monday && d < dayAt(7)) return list;
+  const seed = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
+  const busy = hash(seed >> 3) % 5; // busier and quieter stretches
+  return list
+    .filter((e, k) => e[3] === "Standup" || hash(seed * 8 + k) % 6 < 1 + busy)
+    .map(([day, ...rest]) => [day, ...rest.slice(0, 4)]); // the badge is this week's only
+}
+
+// The month view reads like a real month in the app: one or two meetings on most days (the daily
+// standup left out), a few all-day bars, and everything before now dimmed.
+const ALL_DAY = { "0-1": ["New Year's Day", "red"], "11-24": ["Christmas Eve", "red"], "11-25": ["Christmas Day", "red"], "11-26": ["Boxing Day", "red"], "11-31": ["New Year's Eve", "red"] };
+function monthEventsOn(d) {
+  const w = (d.getDay() + 6) % 7;
+  const seed = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
+  const out = [];
+  const holiday = ALL_DAY[`${d.getMonth()}-${d.getDate()}`];
+  if (holiday) out.push({ title: holiday[0], cal: holiday[1] });
+  if (d.getDate() === 18) out.push({ title: "Anna's birthday", cal: "green" });
+  const pool = EVENTS.filter((e) => e[0] === w && e[3] !== "Standup");
+  const count = holiday ? 0 : w > 4 ? hash(seed) % 2 : [1, 1, 2, 2, 0][hash(seed) % 5];
+  const picked = pool.filter((_, k) => hash(seed * 8 + k) % pool.length < count).slice(0, count);
+  const nowH = now.getHours() + now.getMinutes() / 60;
+  for (const [, s, dur, title, cal] of picked) {
+    out.push({ s, title, cal, past: d < today || (sameDate(d, today) && s + dur <= nowH) });
+  }
+  if (d < today) out.forEach((e) => { e.past = true; });
+  return out;
+}
+
+const sameDate = (a, b) => +a === +b;
+let view = "week";
+let monthAnchor = new Date(today.getFullYear(), today.getMonth(), 1);
+
+function buildMonth() {
+  const first = new Date(monthAnchor);
+  first.setDate(1 - ((first.getDay() + 6) % 7));
+  const inMonth = monthAnchor.getMonth() === today.getMonth() && monthAnchor.getFullYear() === today.getFullYear();
+  const dows = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    .map((d, i) => `<div class="${inMonth && i === todayIdx ? "today" : ""}">${d}</div>`).join("");
+  const cells = Array.from({ length: 42 }, (_, i) => {
+    const d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+    const cls = ["hw-cell"];
+    if (i % 7 > 4) cls.push("weekend");
+    if (d.getMonth() !== monthAnchor.getMonth()) cls.push("other");
+    if (sameDate(d, today)) cls.push("today");
+    return `<div class="${cls.join(" ")}" data-i="${i}"><span class="n">${d.getDate()}</span></div>`;
+  }).join("");
+  $("month").innerHTML = `<div class="hw-mdows">${dows}</div><div class="hw-mgrid">${cells}</div>`;
+
+  // How many chips fit is read once the grid is laid out, as in the app.
+  const cellEls = $("month").querySelectorAll(".hw-cell");
+  const fit = Math.max(1, Math.floor((cellEls[0].clientHeight - 26) / 20));
+  cellEls.forEach((cell, i) => {
+    const d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+    const list = monthEventsOn(d);
+    const shown = list.length > fit ? fit - 1 : list.length;
+    cell.insertAdjacentHTML("beforeend", list.slice(0, shown).map(({ s, title, cal, past }) =>
+      `<div class="hw-chip${s == null ? " allday" : ""}${past ? " past" : ""}" style="--c:var(--cal-${cal})">` +
+      `${s == null ? "" : `<span class="tm">${fmt(s)}</span>`}<span class="t">${title}</span></div>`).join("") +
+      (list.length > shown ? `<span class="hw-more">+${list.length - shown} more</span>` : ""));
+  });
+}
+
+function buildYear() {
+  const year = today.getFullYear();
+  const months = Array.from({ length: 12 }, (_, m) => {
+    const month = new Date(year, m, 1);
+    const first = new Date(month);
+    first.setDate(1 - ((month.getDay() + 6) % 7));
+    const cells = ["M", "T", "W", "T", "F", "S", "S"].map((d) => `<div class="dow">${d}</div>`);
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+      if (i % 7 === 0 && i > 0 && d.getMonth() !== m) break; // a week wholly in the next month
+      if (d.getMonth() !== m) { cells.push("<div></div>"); continue; }
+      const n = eventsOn(d).length;
+      const heat = n <= 0 ? 0 : n <= 1 ? 1 : n <= 3 ? 2 : n <= 5 ? 3 : 4;
+      const cls = ["d"];
+      if (i % 7 > 4) cls.push("weekend");
+      if (sameDate(d, today)) cls.push("today");
+      cells.push(`<div class="${cls.join(" ")}"${heat ? ` data-heat="${heat}"` : ""} title="${n} ${n === 1 ? "event" : "events"}">${d.getDate()}</div>`);
+    }
+    const current = m === today.getMonth() ? " current" : "";
+    return `<section><button type="button" class="hw-ym-title${current}" data-month="${m}">${monthName(month)}</button><div class="hw-ym-grid">${cells.join("")}</div></section>`;
+  }).join("");
+  $("year").innerHTML = `<div class="hw-ygrid">${months}</div>`;
+}
+
+function setView(next) {
+  view = next;
+  win.dataset.view = view;
+  $("seg").querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.view === view)));
+  const shown = view === "month" ? monthAnchor : today;
+  $("period").innerHTML = view === "year"
+    ? String(today.getFullYear())
+    : `${monthName(shown)} <span>${shown.getFullYear()}</span>`;
+  if (view === "month") buildMonth();
+  if (view === "year") buildYear();
+}
+
+$("seg").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  monthAnchor = new Date(today.getFullYear(), today.getMonth(), 1);
+  setView(b.dataset.view);
+});
+$("today-btn").addEventListener("click", () => {
+  monthAnchor = new Date(today.getFullYear(), today.getMonth(), 1);
+  setView(view);
+});
+// A month's name in the year view opens that month.
+$("year").addEventListener("click", (e) => {
+  const title = e.target.closest(".hw-ym-title");
+  if (!title) return;
+  monthAnchor = new Date(today.getFullYear(), Number(title.dataset.month), 1);
+  setView("month");
+});
+$("month").addEventListener("click", (e) => {
+  const chip = e.target.closest(".hw-chip");
+  const was = chip?.classList.contains("sel");
+  $("month").querySelectorAll(".hw-chip.sel").forEach((x) => x.classList.remove("sel"));
+  if (chip && !was) chip.classList.add("sel");
+});
+// The month grid fits as many chips as its cells hold, so it is redrawn when the window resizes.
+let resizeTimer;
+addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (view === "month") buildMonth(); }, 150);
+});
+
+let previewOnScreen = false;
+new IntersectionObserver(([entry]) => { previewOnScreen = entry.isIntersecting; }, { threshold: 0.4 }).observe(win);
+const KEYS = { d: "day", w: "week", m: "month", y: "year" };
+addEventListener("keydown", (e) => {
+  const next = KEYS[e.key.toLowerCase()];
+  if (!next || !previewOnScreen || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (e.target.closest?.("input, textarea, [contenteditable], dialog")) return;
+  monthAnchor = new Date(today.getFullYear(), today.getMonth(), 1);
+  setView(next);
+});
+
+setView("week");
 
 // Menu bar mock: today's date.
 $("mb-clock").innerHTML = `${today.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}&nbsp; 14:48`;

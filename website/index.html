@@ -72,7 +72,7 @@
          grouped by account and world clocks; a title bar with the view switcher; the time grid
          with the now line. script.js fills in the current week and the colors of the chosen theme. -->
     <section id="preview" class="showcase" aria-label="horin window preview">
-      <div class="hw" id="win">
+      <div class="hw" id="win" data-view="week">
         <aside class="hw-side">
           <span class="lights"><i></i><i></i><i></i></span>
           <div>
@@ -92,13 +92,15 @@
         </aside>
         <div class="hw-main">
           <div class="hw-bar">
-            <span class="hw-seg"><span>Day</span><span class="on">Week</span><span>Month</span><span>Year</span></span>
-            <span class="hw-btn">Today</span>
+            <span class="hw-seg" role="radiogroup" aria-label="View" id="seg"><button type="button" role="radio" aria-checked="false" data-view="day" title="Day (D)">Day</button><button type="button" role="radio" aria-checked="true" data-view="week" title="Week (W)">Week</button><button type="button" role="radio" aria-checked="false" data-view="month" title="Month (M)">Month</button><button type="button" role="radio" aria-checked="false" data-view="year" title="Year (Y)">Year</button></span>
+            <button class="hw-btn" type="button" id="today-btn">Today</button>
             <span class="hw-arrow">‹</span><span class="hw-arrow">›</span>
           </div>
           <div class="hw-period" id="period">December <span>2026</span></div>
           <div class="hw-heads" id="heads"></div>
           <div class="hw-grid" id="grid"></div>
+          <div class="hw-month" id="month"></div>
+          <div class="hw-year" id="year"></div>
         </div>
       </div>
       <div class="theme-picker reveal" role="radiogroup" aria-label="Theme of the preview" id="theme-picker"></div>
