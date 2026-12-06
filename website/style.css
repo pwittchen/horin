@@ -1011,8 +1011,8 @@ kbd {
 }
 
 @media (max-width: 760px) {
-  .nav-links { gap: 12px; }
-  .nav-links a:not([aria-label]) { display: none; }
+  .nav-links { gap: 16px; }
+  .nav-links a[href="#features"], .nav-links a[href="#agents"], .nav-links a[href="#cli"] { display: none; }
   .styles { grid-template-columns: repeat(2, 1fr); }
   /* Three days around today, as a narrow window would show. */
   .hw-heads, .hw-grid { grid-template-columns: 44px repeat(3, minmax(0, 1fr)); }
