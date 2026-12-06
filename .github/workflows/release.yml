@@ -3,7 +3,8 @@ name: Release
 # Pushing a `vX.Y.Z` tag bumps the version on master (if needed), builds horin for Apple Silicon
 # and Intel, signs both with the Developer ID, notarizes them with notarytool and publishes a
 # .dmg per architecture (horin-macos-aarch64.dmg, horin-macos-x86_64.dmg) to GitHub Releases,
-# the names core/src/update.rs looks for, then has pwittchen/homebrew-tap update its horin cask.
+# the names core/src/update.rs looks for, then has pwittchen/homebrew-tap update its horin cask
+# and redeploys the website, whose download section shows the version.
 # Regular pushes (ci.yml) stay unsigned.
 on:
   push:
@@ -47,13 +48,19 @@ jobs:
           # Tauri reads its own `version` (Info.plist CFBundleShortVersionString) from tauri.conf.json.
           perl -0pi -e 's/^(  "version": ")[^"]*/$1$ENV{VERSION}/m' core/tauri.conf.json package.json
           perl -0pi -e 's/("name": "horin",\s*"version": ")[^"]*/$1$ENV{VERSION}/g' package-lock.json
+          # The website's version pill links to the release tag and shows its name.
+          perl -0pi -e 's{(class="version-pill" href="[^"]*/releases/tag/v)[^"]*(">v)[^<]*}{$1$ENV{VERSION}$2$ENV{VERSION}}' website/index.html
+          if ! grep -q "releases/tag/v$version\">v$version<" website/index.html; then
+            echo "::error::the version pill in website/index.html was not updated"
+            exit 1
+          fi
           if git diff --quiet; then
             echo "version is already $version"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add core/Cargo.toml Cargo.lock core/tauri.conf.json package.json package-lock.json
+          git add core/Cargo.toml Cargo.lock core/tauri.conf.json package.json package-lock.json website/index.html
           git commit -m "bump version to $version"
           git push origin HEAD:master
 
@@ -230,3 +237,10 @@ jobs:
         run: |
           gh workflow run update-formulae.yml -R pwittchen/homebrew-tap \
             -f formula=horin -f version="${GITHUB_REF_NAME#v}"
+
+  deploy-website:
+    # The bump commit is pushed with GITHUB_TOKEN, which doesn't start deploy-website.yml on its
+    # own, so it is called here, after the release exists (the version pill links to its tag).
+    needs: release
+    uses: ./.github/workflows/deploy-website.yml
+    secrets: inherit
