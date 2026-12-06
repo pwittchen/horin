@@ -61,7 +61,8 @@ function applyWinTheme() {
 }
 
 const picker = $("theme-picker");
-for (const name of ["horin", ...Object.keys(DARK).filter((n) => n !== "horin")]) {
+for (const [i, name] of ["horin", ...Object.keys(DARK).filter((n) => n !== "horin")].entries()) {
+  if (i === 9) picker.append(document.createElement("br")); // two lines of 9, see .theme-picker
   const chip = document.createElement("button");
   chip.type = "button";
   chip.className = "theme-chip";
