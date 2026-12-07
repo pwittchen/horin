@@ -217,8 +217,28 @@ textarea {
 #sidebar-divider::after {
   content: "";
   position: absolute;
-  inset: 0 -4px;
+  inset: 0 -4px 0 -8px;
   cursor: col-resize;
+}
+
+/* A grip in the middle of the edge, as in nox: the whole edge stays draggable. */
+#sidebar-divider::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 4px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--border);
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: background-color var(--fade);
+}
+
+#sidebar-divider:hover::before,
+body.resizing #sidebar-divider::before {
+  background: var(--text-muted);
 }
 
 body.resizing,
