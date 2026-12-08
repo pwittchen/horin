@@ -20,8 +20,12 @@ const FORECAST: &str = "https://api.open-meteo.com/v1/forecast";
 pub enum Report {
     Current(Current),
     /// No location: `denied` when the user (or a policy) turned Location Services off for horin.
-    NoLocation { denied: bool },
-    Failed { error: String },
+    NoLocation {
+        denied: bool,
+    },
+    Failed {
+        error: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -172,7 +176,8 @@ struct ForecastDaily {
 }
 
 fn parse_forecast(json: &str, unit: &str) -> Result<Current, String> {
-    let f: Forecast = serde_json::from_str(json).map_err(|e| format!("unexpected response: {e}"))?;
+    let f: Forecast =
+        serde_json::from_str(json).map_err(|e| format!("unexpected response: {e}"))?;
     let first = |v: Option<&Vec<Option<f64>>>| v.and_then(|v| v.first().copied().flatten());
     Ok(Current {
         place: String::new(),
@@ -292,7 +297,11 @@ mod mac {
                 }
                 let fix = manager.location().map(|l| {
                     let c = l.coordinate();
-                    (c.latitude, c.longitude, -l.timestamp().timeIntervalSinceNow())
+                    (
+                        c.latitude,
+                        c.longitude,
+                        -l.timestamp().timeIntervalSinceNow(),
+                    )
                 });
                 Seen {
                     status,
