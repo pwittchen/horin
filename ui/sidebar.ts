@@ -12,15 +12,62 @@ export interface SidebarHooks {
   toast: (text: string) => void;
 }
 
+/** Up and down arrows on a scrolling list's edges, shown only while there's more to see that
+ *  way; clicking one scrolls by most of a page. The list's edges fade (`.more-up`,
+ *  `.more-down` on the wrapper). Returns the update to call after the list's content changes. */
+/** Less than about a row left past a page: scroll to the end instead. */
+const SNAP = 32;
+
+export function scrollArrows(scroller: HTMLElement, wrapper: HTMLElement, what: string): () => void {
+  const arrow = (dir: "up" | "down") => {
+    const b = el("button", `icon-btn scroll-arrow ${dir}`);
+    b.type = "button";
+    b.tabIndex = -1;
+    b.innerHTML = dir === "up" ? icons.chevronUp : icons.chevronDown;
+    b.title = dir === "up" ? `More ${what} above` : `More ${what} below`;
+    b.setAttribute("aria-label", `Scroll ${what} ${dir}`);
+    b.addEventListener("click", () => {
+      const page = Math.max(32, scroller.clientHeight - 48);
+      const max = scroller.scrollHeight - scroller.clientHeight;
+      let top = scroller.scrollTop + (dir === "up" ? -page : page);
+      // Never stop a few pixels short of an end: snap when less than a row would be left.
+      if (top < SNAP) top = 0;
+      else if (top > max - SNAP) top = max;
+      const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      scroller.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+    });
+    return b;
+  };
+  const up = arrow("up");
+  const down = arrow("down");
+  wrapper.append(up, down);
+  const update = () => {
+    const top = scroller.scrollTop;
+    // A pixel of slack: fractional scroll positions never quite reach the end.
+    const more = { up: top > 1, down: top + scroller.clientHeight < scroller.scrollHeight - 1 };
+    wrapper.classList.toggle("more-up", more.up);
+    wrapper.classList.toggle("more-down", more.down);
+    up.hidden = !more.up;
+    down.hidden = !more.down;
+  };
+  scroller.addEventListener("scroll", update, { passive: true });
+  new ResizeObserver(update).observe(scroller);
+  return update;
+}
+
 export class Sidebar {
   private collapsed = new Set<string>();
   /** The visible set before an ⌥-click solo, restored by the next ⌥-click on it. */
   private beforeSolo: { id: string; visible: string[] } | null = null;
 
+  private readonly updateArrows: () => void;
+
   constructor(
     private readonly root: HTMLElement,
     private readonly hooks: SidebarHooks,
-  ) {}
+  ) {
+    this.updateArrows = root.parentElement ? scrollArrows(root, root.parentElement, "calendars") : () => {};
+  }
 
   render(): void {
     const out: HTMLElement[] = [];
@@ -50,6 +97,7 @@ export class Sidebar {
     }
     if (!out.length) out.push(el("p", "settings-para", "No calendars."));
     this.root.replaceChildren(...out);
+    this.updateArrows();
   }
 
   private row(cal: Calendar): HTMLElement {

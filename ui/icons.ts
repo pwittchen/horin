@@ -11,6 +11,7 @@ export const icons = {
   chevronLeft: svg('<path d="M10 3.5 5.5 8l4.5 4.5"/>'),
   chevronRight: svg('<path d="M6 3.5 10.5 8 6 12.5"/>'),
   chevronDown: svg('<path d="M4 6l4 4 4-4"/>'),
+  chevronUp: svg('<path d="M4 10l4-4 4 4"/>'),
   refresh: svg('<path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3"/><path d="M13 2.25v2.5h-2.5"/>'),
   command: svg(
     '<path d="M5.5 5.5h5v5h-5z"/><path d="M5.5 5.5V4A1.5 1.5 0 1 0 4 5.5h1.5M10.5 5.5V4A1.5 1.5 0 1 1 12 5.5h-1.5M5.5 10.5V12A1.5 1.5 0 1 1 4 10.5h1.5M10.5 10.5V12a1.5 1.5 0 1 0 1.5-1.5h-1.5"/>',

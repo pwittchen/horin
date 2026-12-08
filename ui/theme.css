@@ -644,10 +644,69 @@ body.no-sidebar #titlebar {
 
 /* ---- sidebar: calendars ---- */
 
+/* The calendar list scrolls inside this; when it overflows, the edge with more to see fades
+   and shows an arrow that scrolls it. */
+.cal-scroll {
+  --fade-up: 0px;
+  --fade-down: 0px;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.cal-scroll.more-up {
+  --fade-up: 28px;
+}
+
+.cal-scroll.more-down {
+  --fade-down: 28px;
+}
+
 #calendars {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 4px 8px 16px;
+  /* A mask, not a colour overlay, so the fade works over the translucent sidebar. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-up), #000 calc(100% - var(--fade-down)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-up), #000 calc(100% - var(--fade-down)), transparent 100%);
+}
+
+.scroll-arrow {
+  position: absolute;
+  left: 50%;
+  width: 28px;
+  height: 18px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  opacity: 0.7;
+  transform: translateX(-50%);
+  transition: opacity var(--fade), background-color var(--fade);
+  z-index: 1;
+}
+
+.scroll-arrow.up {
+  top: 2px;
+}
+
+.scroll-arrow.down {
+  bottom: 2px;
+}
+
+.scroll-arrow svg {
+  width: 12px;
+  height: 12px;
+}
+
+.scroll-arrow:hover {
+  opacity: 1;
+  background: var(--hover);
+}
+
+.scroll-arrow[hidden] {
+  display: none;
 }
 
 .acct-head {
