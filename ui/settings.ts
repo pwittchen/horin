@@ -189,6 +189,17 @@ export class Settings {
       ),
       this.toggle("Show sidebar", (c) => c.ui.sidebar_visible, (c, v) => (c.ui.sidebar_visible = v)),
       this.toggle("Show right pane", (c) => c.ui.details_visible, (c, v) => (c.ui.details_visible = v)),
+      this.toggle("Show weather in the sidebar", (c) => c.ui.show_weather, (c, v) => (c.ui.show_weather = v)),
+      this.select(
+        "Temperature unit",
+        [
+          ["system", "System"],
+          ["celsius", "Celsius (°C)"],
+          ["fahrenheit", "Fahrenheit (°F)"],
+        ],
+        (c) => c.ui.weather_unit,
+        (c, v) => (c.ui.weather_unit = v as Config["ui"]["weather_unit"]),
+      ),
       this.toggle(
         "Show upcoming events in the right pane",
         (c) => c.ui.show_upcoming,

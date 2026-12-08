@@ -28,6 +28,7 @@ import { Segmented } from "./segmented";
 import { mcpActive, mcpActivityText } from "./mcp";
 import { STYLES, Settings } from "./settings";
 import { Clocks } from "./clocks";
+import { Weather } from "./weather";
 import { resizable, Sidebar } from "./sidebar";
 import {
   cacheKey,
@@ -646,6 +647,10 @@ const clocks = new Clocks($("clocks"), {
   save: (zones) => settings_change((c) => (c.ui.time_zones = zones)),
 });
 
+const weather = new Weather($("weather"), {
+  hide: () => settings_change((c) => (c.ui.show_weather = false)),
+});
+
 const settings = new Settings($("settings"), $("settings-body"), {
   exit: () => settings.hide(),
   editFile: () => {
@@ -699,6 +704,7 @@ function commandItems(): PaletteItem[] {
     ["sidebar", "Toggle Sidebar", "⌘\\"],
     ["details", "Toggle Details", "⌘⌥\\"],
     ["add-time-zone", "Add Time Zone…"],
+    ["weather", "Toggle Weather"],
     ["refresh", "Refresh", "⌘R"],
     ["theme", "Switch Theme…"],
     ["appearance", "Switch Appearance…", "⌘⇧L"],
@@ -912,6 +918,9 @@ function command(id: string): void {
     case "add-time-zone":
       if (!state.cfg.ui.sidebar_visible) settings_change((c) => (c.ui.sidebar_visible = true));
       requestAnimationFrame(() => clocks.startAdding());
+      break;
+    case "weather":
+      settings_change((c) => (c.ui.show_weather = !c.ui.show_weather));
       break;
     case "details":
     case "toggle-details":
@@ -1148,6 +1157,7 @@ function applyConfig(cfg: Config, previous: Config | null): void {
     refreshDetails();
   }
   clocks.render();
+  weather.update();
   if (!previous) return;
   const changed = (f: (c: Config) => unknown) => JSON.stringify(f(cfg)) !== JSON.stringify(f(previous));
   if (changed((c) => [c.ui.theme, c.ui.mode])) {
@@ -1340,6 +1350,7 @@ async function boot(): Promise<void> {
       if (!sameDay(before, now)) void render();
       else timeGrid.updateNow();
       clocks.render();
+      weather.update();
       drawMcpIndicator();
     }),
     on<null>("mcp://status", () => void refreshMcp()),

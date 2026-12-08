@@ -7,11 +7,12 @@ export type Mode = "system" | "light" | "dark";
 export type View = "day" | "week" | "month" | "year";
 export type MenubarStyle = "event_and_countdown" | "countdown" | "icon" | "off";
 export type Span = "this" | "future";
+export type WeatherUnit = "celsius" | "fahrenheit";
 export type Access = "not-determined" | "denied" | "restricted" | "write-only" | "granted";
 
 export interface Config {
   app: { show_in_dock: boolean; launch_at_login: boolean; global_shortcut: string; keep_window_alive: boolean };
-  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; show_upcoming: boolean; group_upcoming: boolean; today_style: "rounded" | "circle"; time_zones: string[] };
+  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; show_upcoming: boolean; group_upcoming: boolean; today_style: "rounded" | "circle"; time_zones: string[]; show_weather: boolean; weather_unit: WeatherUnit | "system" };
   view: {
     default_view: View;
     first_day_of_week: "system" | "monday" | "sunday" | "saturday";
@@ -107,6 +108,22 @@ export interface CalEvent {
 }
 
 /** A place suggested for a location field (name, and its address unless the name is one). */
+/** The sidebar's weather (`weather` command): current conditions, or why there are none. */
+export type WeatherReport =
+  | {
+      kind: "current";
+      place: string;
+      temperature: number;
+      high: number | null;
+      low: number | null;
+      /** WMO weather interpretation code. */
+      code: number;
+      is_day: boolean;
+      unit: WeatherUnit;
+    }
+  | { kind: "no-location"; denied: boolean }
+  | { kind: "failed"; error: string };
+
 export interface Place {
   name: string;
   address: string;
@@ -262,7 +279,8 @@ export const api = {
   openLocation: (location: string) => invoke<void>("open_location", { location }),
   searchPlaces: (query: string) => invoke<Place[]>("search_places", { query }),
   openInCalendar: (id: string) => invoke<void>("open_in_calendar", { id }),
-  openSystemSettings: (pane: "privacy" | "accounts") => invoke<void>("open_system_settings", { pane }),
+  weather: (unit: string) => invoke<WeatherReport>("weather", { unit }),
+  openSystemSettings: (pane: "privacy" | "location" | "accounts") => invoke<void>("open_system_settings", { pane }),
   getConfig: () => invoke<Config>("get_config"),
   setConfig: (cfg: Config) => invoke<void>("set_config", { cfg }),
   setSession: (view: string, date: string) => invoke<void>("set_session", { view, date }),

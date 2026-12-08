@@ -25,6 +25,7 @@ mod state;
 mod themes;
 mod undo;
 mod update;
+mod weather;
 mod windows;
 
 use tauri::menu::MenuEvent;
@@ -131,6 +132,7 @@ fn main() {
             commands::join,
             commands::open_location,
             commands::search_places,
+            commands::weather,
             commands::open_in_calendar,
             commands::open_system_settings,
             commands::get_config,

@@ -51,6 +51,7 @@ to install it. `Check for Updates…` in the app menu checks right away. If you 
   popover for the rest of the day
 - Keyboard-first: command palette (`⌘K`) with event search, single-key navigation, undo
 - World clocks and an optional secondary time zone column
+- Optional weather at your current location in the sidebar (off by default)
 - An optional local MCP server, so AI agents can read your calendars, find free time and create
   events
 - A `horin` command for the terminal: agenda, search, free time, create / edit / delete events

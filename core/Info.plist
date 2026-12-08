@@ -8,6 +8,10 @@
 	<string>horin shows and creates events in the calendars set up on this Mac.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>horin shows and creates events in the calendars set up on this Mac.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>horin shows the weather where you are in the sidebar (when you turn it on in Settings).</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>horin shows the weather where you are in the sidebar (when you turn it on in Settings).</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>horin opens events in Calendar.</string>
 </dict>

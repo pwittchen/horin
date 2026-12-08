@@ -71,6 +71,10 @@ pub struct UiConfig {
     pub today_style: String,
     /// IANA time zones shown as clocks in the sidebar, in order (e.g. `America/New_York`).
     pub time_zones: Vec<String>,
+    /// Current weather at the Mac's location, in the sidebar above the time zones.
+    pub show_weather: bool,
+    /// "system" (the macOS temperature setting) | "celsius" | "fahrenheit"
+    pub weather_unit: String,
 }
 
 impl Default for UiConfig {
@@ -85,6 +89,8 @@ impl Default for UiConfig {
             group_upcoming: true,
             today_style: "rounded".into(),
             time_zones: Vec::new(),
+            show_weather: false,
+            weather_unit: "system".into(),
         }
     }
 }
@@ -306,6 +312,9 @@ pub fn parse(text: &str) -> Result<Config, toml::de::Error> {
     if cfg.ui.today_style != "circle" {
         cfg.ui.today_style = "rounded".into();
     }
+    if !matches!(cfg.ui.weather_unit.as_str(), "celsius" | "fahrenheit") {
+        cfg.ui.weather_unit = "system".into();
+    }
     Ok(cfg)
 }
 
@@ -385,6 +394,18 @@ mod tests {
         assert_eq!(old.view.time_format, "24h");
         let ampm = parse("[view]\ntime_format = \"12h\"\n").unwrap();
         assert_eq!(ampm.view.time_format, "12h");
+    }
+
+    #[test]
+    fn weather_is_off_by_default_and_unit_falls_back_to_system() {
+        let cfg = Config::default();
+        assert!(!cfg.ui.show_weather);
+        assert_eq!(cfg.ui.weather_unit, "system");
+        let odd = parse("[ui]\nweather_unit = \"kelvin\"\n").unwrap();
+        assert_eq!(odd.ui.weather_unit, "system");
+        let f = parse("[ui]\nshow_weather = true\nweather_unit = \"fahrenheit\"\n").unwrap();
+        assert!(f.ui.show_weather);
+        assert_eq!(f.ui.weather_unit, "fahrenheit");
     }
 
     #[test]

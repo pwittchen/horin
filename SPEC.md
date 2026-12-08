@@ -222,7 +222,18 @@ The layout follows Notion Calendar. Three regions, left to right:
   - Right-click (native context menu): `Show Only This`, `Show All`, `Hide All in Account`,
     `Set as Default for New Events` (writable only), `Copy Calendar ID`.
   - A read-only calendar shows a small lock glyph on hover.
-- **Time zones** under the calendars (`[ui] time_zones`): world clocks the user adds by hand.
+- **Weather** under the calendars, above the time zones: off by default, turned on in
+  Settings → Appearance (`[ui] show_weather`), or with `Toggle Weather` in the command palette. One row:
+  a condition icon (sun or moon when clear), the place (from Apple's reverse geocoding), the
+  condition with today's high and low ("Cloudy · H 9° L 3°") and the temperature now, in
+  `[ui] weather_unit` (`system` follows the macOS temperature setting). The Mac's location comes
+  from CoreLocation (asked for once, when the weather is turned on), rounded to 0.01° (about
+  1 km) and sent to Open-Meteo (free, no API key) through the system `curl`. Refreshed every
+  30 minutes (5 after a failure); a failed refresh keeps the last conditions for up to two hours.
+  With Location access off it says so and offers `Open Settings` (Privacy → Location
+  Services). Right-click: `Refresh Weather`, `Hide Weather`. Hovering shows when it was
+  updated and credits Open-Meteo.
+- **Time zones** under the weather (`[ui] time_zones`): world clocks the user adds by hand.
   The heading's `+` (or `Add Time Zone…` in the command palette) opens a search field; typing
   matches IANA zones by city, region or name ("tokyo", "buenos", "europe/lis"), plus well-known
   cities that share another city's zone ("San Francisco" → `America/Los_Angeles`, saved as
@@ -240,7 +251,7 @@ The layout follows Notion Calendar. Three regions, left to right:
 Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It contains:
 - **Actions:** New Event, Go to Today, Go to Date… (accepts `dec 24`, `2026-12-24`, `+3d`,
   `next mon`), Day / Week / Month / Year view, Toggle Sidebar, Refresh, Switch Theme…, Switch
-  Appearance…, Settings…, Menu Bar Style…, Show / Hide calendar `<name>`.
+  Appearance…, Settings…, Menu Bar Style…, Toggle Weather, Show / Hide calendar `<name>`.
 - **Event search:** typing at least 2 characters also searches event titles, locations and
   notes from 1 year back to 1 year ahead, in visible calendars. Results show date, time and a
   calendar color dot. `Enter` jumps to the event and selects it. Search runs in Rust on a
@@ -547,6 +558,8 @@ show_upcoming = true          # upcoming events in the right pane when no event 
 group_upcoming = true         # group them under Today, Tomorrow, This weekend, Next week, ...
 today_style = "rounded"       # today's marker: "rounded" (rounded square) | "circle"
 time_zones = []               # world clocks in the sidebar, e.g. ["America/New_York", "San Francisco=America/Los_Angeles"]
+show_weather = false          # current weather at the Mac's location, above the time zones
+weather_unit = "system"       # "system" (macOS setting) | "celsius" | "fahrenheit"
 
 [view]
 default_view = "week"          # "day" | "week" | "month" | "year" — also the last-used view is restored

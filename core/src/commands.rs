@@ -326,6 +326,12 @@ pub async fn search_places(app: AppHandle, query: String) -> CmdResult<Vec<crate
 }
 
 /// Opens the event in Calendar.app (`ical://`), falling back to showing its day there.
+/// The weather where the Mac is, for the sidebar; `unit` is "system" | "celsius" | "fahrenheit".
+#[tauri::command]
+pub async fn weather(app: AppHandle, unit: String) -> crate::weather::Report {
+    crate::weather::current(&app, &unit).await
+}
+
 #[tauri::command]
 pub async fn open_in_calendar(app: AppHandle, id: String) -> CmdResult<()> {
     let event = actions::event(&app, &id)
@@ -352,11 +358,15 @@ pub async fn open_in_calendar(app: AppHandle, id: String) -> CmdResult<()> {
         .map(|_| ())
 }
 
-/// Opens a System Settings pane: `privacy` (Calendars) or `accounts` (Internet Accounts).
+/// Opens a System Settings pane: `privacy` (Calendars), `location` (Location Services) or
+/// `accounts` (Internet Accounts).
 #[tauri::command]
 pub async fn open_system_settings(pane: String) -> CmdResult<()> {
     let url = match pane.as_str() {
         "privacy" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
+        "location" => {
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices"
+        }
         _ => "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension",
     };
     open(url)
