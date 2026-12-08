@@ -315,7 +315,6 @@ export class Settings {
       this.number("Look ahead (hours)", { min: 1, max: 48, step: 1 }, (c) => c.menubar.lookahead_hours, (c, v) => (c.menubar.lookahead_hours = v)),
       this.toggle("Today only", (c) => c.menubar.today_only, (c, v) => (c.menubar.today_only = v)),
       this.toggle("Skip events marked free", (c) => c.menubar.skip_free, (c, v) => (c.menubar.skip_free = v)),
-      this.toggle("Highlight when starting soon", (c) => c.menubar.highlight_soon, (c, v) => (c.menubar.highlight_soon = v)),
       this.calendarFilter("Calendars", (c) => c.menubar.calendars, (c, v) => (c.menubar.calendars = v)),
     ];
   }

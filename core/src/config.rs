@@ -183,7 +183,6 @@ pub struct MenubarConfig {
     pub lookahead_hours: i64,
     pub today_only: bool,
     pub skip_free: bool,
-    pub highlight_soon: bool,
 }
 
 impl Default for MenubarConfig {
@@ -196,7 +195,6 @@ impl Default for MenubarConfig {
             lookahead_hours: 12,
             today_only: true,
             skip_free: false,
-            highlight_soon: true,
         }
     }
 }

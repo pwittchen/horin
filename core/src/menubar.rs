@@ -170,9 +170,9 @@ fn ensure_tray(app: &AppHandle, style: MenubarStyle) {
     }
 }
 
-/// Sets the item's text: system menu bar font with monospaced digits, the accent color when
-/// `highlight` (SPEC.md §7.2).
-fn set_title(app: &AppHandle, title: Option<String>, highlight: bool) {
+/// Sets the item's text: system menu bar font with monospaced digits, in the default menu bar
+/// text color (SPEC.md §7.2).
+fn set_title(app: &AppHandle, title: Option<String>) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };
@@ -182,20 +182,18 @@ fn set_title(app: &AppHandle, title: Option<String>, highlight: bool) {
     if let Some(text) = title {
         let _ = tray.with_inner_tray_icon(move |inner| {
             if let Some(item) = inner.ns_status_item() {
-                attributed_title(&item, &format!(" {text}"), highlight);
+                attributed_title(&item, &format!(" {text}"));
             }
         });
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = highlight;
 }
 
 #[cfg(target_os = "macos")]
-fn attributed_title(item: &objc2_app_kit::NSStatusItem, text: &str, highlight: bool) {
+fn attributed_title(item: &objc2_app_kit::NSStatusItem, text: &str) {
     use objc2::AnyThread;
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2_app_kit::{NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttributeName};
+    use objc2_app_kit::{NSFont, NSFontAttributeName};
     use objc2_foundation::{MainThreadMarker, NSAttributedString, NSDictionary, NSString};
 
     let Some(mtm) = MainThreadMarker::new() else {
@@ -208,15 +206,9 @@ fn attributed_title(item: &objc2_app_kit::NSStatusItem, text: &str, highlight: b
     let font = NSFont::monospacedDigitSystemFontOfSize_weight(size, 0.0);
     // SAFETY: the attribute names are framework constants; values have the matching types.
     unsafe {
-        let mut keys: Vec<&NSString> = vec![NSFontAttributeName];
-        let mut values: Vec<Retained<AnyObject>> =
+        let keys: Vec<&NSString> = vec![NSFontAttributeName];
+        let values: Vec<Retained<AnyObject>> =
             vec![Retained::into_super(Retained::into_super(font))];
-        if highlight {
-            keys.push(NSForegroundColorAttributeName);
-            values.push(Retained::into_super(Retained::into_super(
-                NSColor::controlAccentColor(),
-            )));
-        }
         let values: Vec<&AnyObject> = values.iter().map(|v| &**v).collect();
         let attributes = NSDictionary::from_slices(&keys, &values);
         let string = NSAttributedString::initWithString_attributes(
@@ -241,14 +233,10 @@ pub fn refresh(app: &AppHandle) {
         lock(&NEXT).clone_from(&next);
         let style = cfg.style;
         let title = next_event::title(next.as_ref(), style, cfg.max_title_length);
-        let highlight = cfg.highlight_soon
-            && next
-                .as_ref()
-                .is_some_and(|n| n.phase == next_event::Phase::Soon);
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
             ensure_tray(&handle, style);
-            set_title(&handle, title, highlight);
+            set_title(&handle, title);
         });
         let _ = app.emit_to(POPOVER, "menubar://changed", ());
     });

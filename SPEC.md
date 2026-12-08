@@ -395,8 +395,8 @@ Text:
 - **Ticks** are aligned to the start of each minute. horin uses no per-second timer. The tick
   is also recomputed immediately on `calendar://changed`, wake from sleep
   (`NSWorkspaceDidWakeNotification`) and time zone change.
-- Optional: `[menubar] highlight_soon = true` (default) draws the title in the system accent
-  color during the last `soon_minutes` before the start.
+- The title keeps the default menu bar text color at all times, including the last
+  `soon_minutes` before the start.
 
 ### 7.3 Popover
 - A borderless, non-activating, rounded (12px) panel anchored under the item (positioned from
@@ -597,7 +597,6 @@ soon_minutes = 15
 lookahead_hours = 12
 today_only = true
 skip_free = false
-highlight_soon = true
 
 [mcp]
 enabled = false                # local MCP server (see 11); token lives in the Keychain, not here

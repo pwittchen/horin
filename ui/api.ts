@@ -34,7 +34,6 @@ export interface Config {
     lookahead_hours: number;
     today_only: boolean;
     skip_free: boolean;
-    highlight_soon: boolean;
   };
   mcp: { enabled: boolean; port: number; allow_changes: boolean; calendars: string[] };
   window: { width: number; height: number; x: number; y: number };
