@@ -194,6 +194,9 @@ The layout follows Notion Calendar. Three regions, left to right:
   kayet). Native traffic lights sit at the top-left of the sidebar.
 - The sidebar uses native vibrancy (`NSVisualEffectView`, sidebar material). With Reduce
   Transparency on it is a solid `--bg-sidebar`.
+- `[ui] transparency` (Settings → Appearance, off by default) makes the window see-through: the
+  sidebar and the right pane paint 45% of `--bg-sidebar` over the material (as in zora), the grid only a little, so
+  events stay readable. With Reduce Transparency on, macOS makes the material behind it solid.
 - Each region has a 44px, draggable top row (`data-tauri-drag-region`), with no borders:
   - **Sidebar:** after the traffic lights, its toggle; on the right, search / command menu
     (`⌘K`) and New Event (`C`).
@@ -560,6 +563,7 @@ today_style = "rounded"       # today's marker: "rounded" (rounded square) | "ci
 time_zones = []               # world clocks in the sidebar, e.g. ["America/New_York", "San Francisco=America/Los_Angeles"]
 show_weather = false          # current weather at the Mac's location, above the time zones
 weather_unit = "system"       # "system" (macOS setting) | "celsius" | "fahrenheit"
+transparency = false          # see-through window: side panes clearly, the middle slightly
 
 [view]
 default_view = "week"          # "day" | "week" | "month" | "year" — also the last-used view is restored

@@ -75,6 +75,8 @@ pub struct UiConfig {
     pub show_weather: bool,
     /// "system" (the macOS temperature setting) | "celsius" | "fahrenheit"
     pub weather_unit: String,
+    /// See-through window: the side panes show the desktop behind them, the middle only a little.
+    pub transparency: bool,
 }
 
 impl Default for UiConfig {
@@ -91,6 +93,7 @@ impl Default for UiConfig {
             time_zones: Vec::new(),
             show_weather: false,
             weather_unit: "system".into(),
+            transparency: false,
         }
     }
 }
@@ -437,6 +440,7 @@ mod tests {
         assert_eq!(cfg.app.global_shortcut, "Ctrl+Alt+Cmd+C");
         assert_eq!(cfg.ui.theme, "horin");
         assert_eq!(cfg.ui.sidebar_width, 232);
+        assert!(!cfg.ui.transparency);
         assert_eq!(cfg.view.default_view, "week");
         assert_eq!(cfg.view.hour_height, 48);
         assert_eq!(cfg.view.day_start_hour, 8);

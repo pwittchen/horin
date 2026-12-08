@@ -187,6 +187,7 @@ export class Settings {
         (c) => effectiveMode(c.ui.theme, c.ui.mode),
         (c, v) => (c.ui.mode = v as Config["ui"]["mode"]),
       ),
+      this.toggle("Transparency", (c) => c.ui.transparency, (c, v) => (c.ui.transparency = v)),
       this.toggle("Show sidebar", (c) => c.ui.sidebar_visible, (c, v) => (c.ui.sidebar_visible = v)),
       this.toggle("Show right pane", (c) => c.ui.details_visible, (c, v) => (c.ui.details_visible = v)),
       this.toggle("Show weather in the sidebar", (c) => c.ui.show_weather, (c, v) => (c.ui.show_weather = v)),

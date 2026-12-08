@@ -20,6 +20,7 @@
   --pill: color-mix(in srgb, var(--text) 8%, transparent);
   --bar-bg: color-mix(in srgb, var(--bg) 82%, transparent);
   --sidebar-bg: color-mix(in srgb, var(--bg-sidebar) 72%, transparent);
+  --main-bg: var(--bg);
   --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%);
   --shadow-float: var(--shadow), 0 16px 48px rgb(0 0 0 / 12%);
   --scrim: rgb(0 0 0 / 20%);
@@ -54,6 +55,16 @@
   --scrim: rgb(0 0 0 / 40%);
 
   color-scheme: dark;
+}
+
+/* [ui] transparency: the side panes let most of the window material through, the grid only
+   a little so events stay readable. Weekend shading becomes a tint, not an opaque fill.
+   (WebKit has no prefers-reduced-transparency; with Reduce Transparency on, macOS makes the
+   window material itself solid.) */
+:root.translucent {
+  --sidebar-bg: color-mix(in srgb, var(--bg-sidebar) 45%, transparent);
+  --main-bg: color-mix(in srgb, var(--bg) 86%, transparent);
+  --bg-weekend: color-mix(in srgb, var(--text) 2.5%, transparent);
 }
 
 /* Increase Contrast: stronger hairlines, full-alpha event outlines. */
@@ -251,7 +262,7 @@ body.resizing * {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background: var(--main-bg);
   position: relative;
 }
 
