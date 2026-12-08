@@ -428,6 +428,17 @@ button.install-cmd code {
 
 .note { margin: 18px 0 0; font-size: 13px; line-height: 1.7; color: var(--text-muted); }
 
+/* Product Hunt badge: the light or dark image, following the page theme. */
+.ph-badge { display: inline-block; margin-top: 20px; line-height: 0; }
+.ph-badge img { width: 250px; height: 54px; }
+.ph-dark { display: none; }
+:root[data-theme="dark"] .ph-light { display: none; }
+:root[data-theme="dark"] .ph-dark { display: inline; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ph-light { display: none; }
+  :root:not([data-theme="light"]) .ph-dark { display: inline; }
+}
+
 /* ---- showcase: the horin window (week view) ---- */
 .showcase { max-width: 1060px; margin: 0 auto; padding-top: 24px; padding-bottom: 140px; }
 
