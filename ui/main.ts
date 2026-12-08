@@ -663,6 +663,7 @@ const settings = new Settings($("settings"), $("settings-body"), {
     void api.setConfig(next).catch((e) => toast(message(e)));
   },
   checkUpdates: () => void checkForUpdates(),
+  locationAllowed: () => void weather.refresh(),
   toast,
 });
 $("settings-close").addEventListener("click", () => settings.hide());

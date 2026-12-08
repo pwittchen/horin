@@ -1,7 +1,7 @@
 // Settings (SPEC.md §10): a panel of controls for `~/.horin/config.toml`, each change applied
 // right away. Tabs: General, Appearance, Calendar, Menu Bar, MCP, Accounts.
 
-import { api, message, type Config, type McpClientKind, type McpInfo, type MenubarStyle } from "./api";
+import { api, message, type Config, type LocationAccess, type McpClientKind, type McpInfo, type MenubarStyle } from "./api";
 import { confirm } from "./dialog";
 import { DEFAULT_ALERT_CHOICES } from "./alerts";
 import { Dropdown, type DropdownOption } from "./dropdown";
@@ -17,6 +17,8 @@ export interface SettingsCallbacks {
   /** A control changed: `edit` updates a copy of the config, which is then saved and applied. */
   change: (edit: (cfg: Config) => void) => void;
   checkUpdates: () => void;
+  /** Location access was just granted: fetch the weather again. */
+  locationAllowed: () => void;
   toast: (text: string) => void;
 }
 
@@ -191,6 +193,7 @@ export class Settings {
       this.toggle("Show sidebar", (c) => c.ui.sidebar_visible, (c, v) => (c.ui.sidebar_visible = v)),
       this.toggle("Show right pane", (c) => c.ui.details_visible, (c, v) => (c.ui.details_visible = v)),
       this.toggle("Show weather in the sidebar", (c) => c.ui.show_weather, (c, v) => (c.ui.show_weather = v)),
+      this.locationAccess(),
       this.select(
         "Temperature unit",
         [
@@ -455,6 +458,56 @@ export class Settings {
     ];
   }
 
+  /** The weather's location permission: its state, and a button to ask for it or to open
+   *  System Settings where it was turned off. */
+  private locationAccess(): HTMLElement {
+    const status = el("span", "status-line", "…");
+    const btn = el("button", "btn small");
+    btn.type = "button";
+    btn.hidden = true;
+    const box = el("span", "token-row");
+    box.append(status, btn);
+    const row = settingsRow("Location access", box);
+    let shown: LocationAccess | null = null;
+    let polling = 0;
+
+    const show = (a: LocationAccess) => {
+      if (shown && shown !== "allowed" && a === "allowed") this.cb.locationAllowed();
+      shown = a;
+      const [text, cls] = LOCATION_TEXT[a];
+      status.className = `status-line ${cls}`;
+      status.textContent = text;
+      btn.hidden = a === "allowed" || a === "unknown";
+      btn.textContent = a === "not-determined" ? "Allow…" : "Open Location Settings…";
+    };
+    const load = async (ask = false) => {
+      try {
+        show(await api.locationAccess(ask));
+      } catch (e) {
+        status.className = "status-line error";
+        status.textContent = message(e);
+      }
+    };
+    // Watches for the answer to the prompt or a change in System Settings, while the row is
+    // on screen, for up to two minutes.
+    const watch = () => {
+      const run = ++polling;
+      const until = Date.now() + 120_000;
+      const tick = () => {
+        if (run !== polling || !row.isConnected || shown === "allowed" || Date.now() > until) return;
+        void load().then(() => setTimeout(tick, 1000));
+      };
+      setTimeout(tick, 1000);
+    };
+    btn.addEventListener("click", () => {
+      if (shown === "not-determined") void load(true);
+      else void api.openSystemSettings("location").catch((e) => this.cb.toast(message(e)));
+      watch();
+    });
+    void load();
+    return row;
+  }
+
   // ---- controls ----
 
   private fileNote(): HTMLElement {
@@ -561,6 +614,14 @@ function settingsRow(label: string, control: HTMLElement): HTMLElement {
   row.append(el("label", "", label), control);
   return row;
 }
+
+const LOCATION_TEXT: Record<LocationAccess, [text: string, cls: string]> = {
+  allowed: ["Allowed", "on"],
+  "not-determined": ["Not asked yet", ""],
+  denied: ["Off for horin", "error"],
+  "services-off": ["Location Services are off", "error"],
+  unknown: ["Unknown", ""],
+};
 
 const CLIENTS: [kind: McpClientKind, label: string, what: string][] = [
   ["claude_code", "Claude Code", "Claude Code command"],

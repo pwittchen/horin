@@ -68,6 +68,28 @@ pub enum NoLocation {
     Unavailable,
 }
 
+/// Whether horin may use the Mac's location, as `location_access` reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Access {
+    /// Allowed.
+    Allowed,
+    /// Never asked yet: asking shows the macOS prompt.
+    NotDetermined,
+    /// Turned off for horin (or restricted by a policy).
+    Denied,
+    /// Location Services are off for the whole Mac.
+    ServicesOff,
+    /// Not known (not macOS, or the main thread didn't answer).
+    Unknown,
+}
+
+/// Whether horin may use the location; with `ask`, shows the macOS prompt when it was never
+/// asked.
+pub async fn location_access(app: &tauri::AppHandle, ask: bool) -> Access {
+    access(app, ask).await
+}
+
 /// The last place name, by rounded coordinates, so a refresh in the same place doesn't geocode
 /// again (Apple rate-limits geocoding).
 static PLACE: Mutex<Option<((i64, i64), String)>> = Mutex::new(None);
@@ -223,16 +245,17 @@ mod mac {
     use std::time::{Duration, Instant};
 
     use block2::RcBlock;
-    use objc2::AnyThread;
     use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send};
     use objc2_core_location::{
-        CLAuthorizationStatus, CLGeocoder, CLLocation, CLLocationManager, CLPlacemark,
-        kCLLocationAccuracyKilometer,
+        CLAuthorizationStatus, CLGeocoder, CLLocation, CLLocationManager,
+        CLLocationManagerDelegate, CLPlacemark, kCLLocationAccuracyKilometer,
     };
-    use objc2_foundation::{NSArray, NSError};
+    use objc2_foundation::{NSArray, NSError, NSObject, NSObjectProtocol};
     use tauri::AppHandle;
 
-    use super::{Coords, NoLocation};
+    use super::{Access, Coords, NoLocation};
 
     /// How long to wait for a fix once access is granted.
     const FIX_TIMEOUT: Duration = Duration::from_secs(20);
@@ -242,9 +265,36 @@ mod mac {
     const FRESH: f64 = 15.0 * 60.0;
     const POLL: Duration = Duration::from_millis(500);
 
+    define_class!(
+        /// The location manager's delegate. Without one, macOS never hands the manager's
+        /// permission request to `locationd`: no prompt shows and the status stays "not
+        /// determined". The status is read by polling, so the callback does nothing.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "HorinLocationDelegate"]
+        struct LocationDelegate;
+
+        unsafe impl NSObjectProtocol for LocationDelegate {}
+
+        unsafe impl CLLocationManagerDelegate for LocationDelegate {
+            #[unsafe(method(locationManagerDidChangeAuthorization:))]
+            fn did_change_authorization(&self, _manager: &CLLocationManager) {}
+        }
+    );
+
+    impl LocationDelegate {
+        fn new(mtm: MainThreadMarker) -> Retained<Self> {
+            let this = Self::alloc(mtm).set_ivars(());
+            // SAFETY: NSObject's plain `init`.
+            unsafe { msg_send![super(this), init] }
+        }
+    }
+
     thread_local! {
         // CoreLocation objects live on the main thread, which runs the run loop they report on.
         static MANAGER: OnceCell<Retained<CLLocationManager>> = const { OnceCell::new() };
+        /// Kept alive here: the manager holds its delegate weakly.
+        static DELEGATE: OnceCell<Retained<LocationDelegate>> = const { OnceCell::new() };
         static GEOCODER: OnceCell<Retained<CLGeocoder>> = const { OnceCell::new() };
     }
 
@@ -277,6 +327,11 @@ mod mac {
                 unsafe {
                     let m = CLLocationManager::new();
                     m.setDesiredAccuracy(kCLLocationAccuracyKilometer);
+                    if let Some(mtm) = MainThreadMarker::new() {
+                        let delegate =
+                            DELEGATE.with(|d| d.get_or_init(|| LocationDelegate::new(mtm)).clone());
+                        m.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+                    }
                     m
                 }
             });
@@ -310,6 +365,37 @@ mod mac {
                 }
             }
         })
+    }
+
+    /// Whether horin may use the location; with `ask`, prompts when it was never asked.
+    pub async fn access(app: &AppHandle, ask: bool) -> Access {
+        let seen = on_main(app, move || {
+            let seen = poke(false);
+            if ask && seen.enabled && seen.status == CLAuthorizationStatus::NotDetermined {
+                MANAGER.with(|cell| {
+                    if let Some(m) = cell.get() {
+                        // SAFETY: on the manager's own thread.
+                        unsafe { m.requestWhenInUseAuthorization() };
+                    }
+                });
+            }
+            seen
+        })
+        .await;
+        let Some(seen) = seen else {
+            return Access::Unknown;
+        };
+        if !seen.enabled {
+            Access::ServicesOff
+        } else if seen.status == CLAuthorizationStatus::NotDetermined {
+            Access::NotDetermined
+        } else if seen.status == CLAuthorizationStatus::Denied
+            || seen.status == CLAuthorizationStatus::Restricted
+        {
+            Access::Denied
+        } else {
+            Access::Allowed
+        }
     }
 
     fn stop() {
@@ -398,7 +484,12 @@ mod mac {
 }
 
 #[cfg(target_os = "macos")]
-use mac::{locate, reverse_geocode};
+use mac::{access, locate, reverse_geocode};
+
+#[cfg(not(target_os = "macos"))]
+async fn access(_app: &tauri::AppHandle, _ask: bool) -> Access {
+    Access::Unknown
+}
 
 #[cfg(not(target_os = "macos"))]
 async fn locate(_app: &tauri::AppHandle) -> Result<Coords, NoLocation> {

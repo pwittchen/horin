@@ -133,6 +133,7 @@ fn main() {
             commands::open_location,
             commands::search_places,
             commands::weather,
+            commands::location_access,
             commands::open_in_calendar,
             commands::open_system_settings,
             commands::get_config,

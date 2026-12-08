@@ -332,6 +332,13 @@ pub async fn weather(app: AppHandle, unit: String) -> crate::weather::Report {
     crate::weather::current(&app, &unit).await
 }
 
+/// Whether horin may use the Mac's location (for the weather); `ask` shows the macOS prompt
+/// when it was never asked.
+#[tauri::command]
+pub async fn location_access(app: AppHandle, ask: bool) -> crate::weather::Access {
+    crate::weather::location_access(&app, ask).await
+}
+
 #[tauri::command]
 pub async fn open_in_calendar(app: AppHandle, id: String) -> CmdResult<()> {
     let event = actions::event(&app, &id)

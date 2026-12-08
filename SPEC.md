@@ -236,6 +236,10 @@ The layout follows Notion Calendar. Three regions, left to right:
   With Location access off it says so and offers `Open Settings` (Privacy → Location
   Services). Right-click: `Refresh Weather`, `Hide Weather`. Hovering shows when it was
   updated and credits Open-Meteo.
+  Settings → Appearance has a `Location access` row: its state (Allowed / Not asked yet / Off for
+  horin / Location Services are off) and a button that shows the macOS prompt when it was never
+  asked, or opens Privacy → Location Services otherwise. The row watches for the answer and
+  fetches the weather once access is granted.
 - **Time zones** under the weather (`[ui] time_zones`): world clocks the user adds by hand.
   The heading's `+` (or `Add Time Zone…` in the command palette) opens a search field; typing
   matches IANA zones by city, region or name ("tokyo", "buenos", "europe/lis"), plus well-known

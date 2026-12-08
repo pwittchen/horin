@@ -124,6 +124,9 @@ export type WeatherReport =
   | { kind: "no-location"; denied: boolean }
   | { kind: "failed"; error: string };
 
+/** Whether horin may use the Mac's location (`location_access` command). */
+export type LocationAccess = "allowed" | "not-determined" | "denied" | "services-off" | "unknown";
+
 export interface Place {
   name: string;
   address: string;
@@ -280,6 +283,7 @@ export const api = {
   searchPlaces: (query: string) => invoke<Place[]>("search_places", { query }),
   openInCalendar: (id: string) => invoke<void>("open_in_calendar", { id }),
   weather: (unit: string) => invoke<WeatherReport>("weather", { unit }),
+  locationAccess: (ask: boolean) => invoke<LocationAccess>("location_access", { ask }),
   openSystemSettings: (pane: "privacy" | "location" | "accounts") => invoke<void>("open_system_settings", { pane }),
   getConfig: () => invoke<Config>("get_config"),
   setConfig: (cfg: Config) => invoke<void>("set_config", { cfg }),
