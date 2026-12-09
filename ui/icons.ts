@@ -65,6 +65,8 @@ export const icons = {
     '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
   ),
   menubar: svg('<rect x="1.75" y="3" width="12.5" height="10" rx="1.5"/><path d="M1.75 6h12.5M10 4.5h2.5"/>'),
+  // Lucide's square-terminal, as zora's Terminal tab uses.
+  terminal: lucide('<path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>'),
   plug: svg('<path d="M6 2v3M10 2v3M4.5 5h7v2.5a3.5 3.5 0 0 1-7 0zM8 11v3"/>'),
   account: svg('<circle cx="8" cy="6" r="2.5"/><path d="M3 13.5c.6-2.3 2.6-3.5 5-3.5s4.4 1.2 5 3.5"/>'),
   status: {

@@ -1,5 +1,5 @@
 // Settings (SPEC.md §10): a panel of controls for `~/.horin/config.toml`, each change applied
-// right away. Tabs: General, Appearance, Calendar, Menu Bar, MCP, Accounts.
+// right away. Tabs: General, Appearance, Calendar, Menu Bar, MCP, Terminal, Accounts.
 
 import { api, message, type Config, type LocationAccess, type McpClientKind, type McpInfo, type MenubarStyle } from "./api";
 import { confirm } from "./dialog";
@@ -20,6 +20,9 @@ export interface SettingsCallbacks {
   /** Location access was just granted: fetch the weather again. */
   locationAllowed: () => void;
   toast: (text: string) => void;
+  /** Install / Uninstall Command Line Tool…; settles once it's done (or failed, with a toast). */
+  installCli: () => Promise<void>;
+  uninstallCli: () => Promise<void>;
 }
 
 const TABS: [name: string, icon: string][] = [
@@ -28,6 +31,7 @@ const TABS: [name: string, icon: string][] = [
   ["Calendar", icons.calendar],
   ["Menu Bar", icons.menubar],
   ["MCP", icons.plug],
+  ["Terminal", icons.terminal],
   ["Accounts", icons.account],
 ];
 
@@ -140,6 +144,8 @@ export class Settings {
         return this.menubar();
       case "MCP":
         return this.mcp();
+      case "Terminal":
+        return this.terminal();
       default:
         return this.accounts();
     }
@@ -414,6 +420,33 @@ export class Settings {
       info,
       el("div", "settings-heading", "Recent activity"),
       activity,
+    ];
+  }
+
+  /** The horin command (SPEC.md §11.4). Its own tab, apart from MCP: it acts as the user, so
+   *  the MCP limits don't apply to it. */
+  private terminal(): HTMLElement[] {
+    const box = el("span", "token-row");
+    const draw = (installed: boolean) => {
+      const run = (action: () => Promise<void>) => async () => {
+        for (const b of box.querySelectorAll("button")) b.disabled = true;
+        await action();
+        draw(await api.cliStatus().catch(() => installed));
+      };
+      box.replaceChildren(
+        ...(installed
+          ? [el("span", "status-line on", "Installed in /usr/local/bin"), button("Uninstall Command Line Tool…", run(this.cb.uninstallCli))]
+          : [button("Install Command Line Tool…", run(this.cb.installCli))]),
+      );
+    };
+    void api.cliStatus().then(draw, () => draw(false));
+    return [
+      settingsRow("Command line", box),
+      el(
+        "p",
+        "settings-para",
+        "The horin command lists, searches, adds, changes and deletes events from Terminal. It acts as you, so the MCP limits don't apply to it, also for AI agents that run Terminal commands. Install it only if you're comfortable with that. MCP clients that start a command instead of connecting over HTTP can use “horin mcp”.",
+      ),
     ];
   }
 

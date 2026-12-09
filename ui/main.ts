@@ -665,6 +665,8 @@ const settings = new Settings($("settings"), $("settings-body"), {
   checkUpdates: () => void checkForUpdates(),
   locationAllowed: () => void weather.refresh(),
   toast,
+  installCli,
+  uninstallCli,
 });
 $("settings-close").addEventListener("click", () => settings.hide());
 
@@ -718,7 +720,7 @@ function commandItems(): PaletteItem[] {
     ["whats-new", "What's New"],
     ["about", "About horin"],
     ["check-updates", "Check for Updates…"],
-    ["install-cli", "Install Command Line Tool…"],
+    cliInstalled ? ["uninstall-cli", "Uninstall Command Line Tool…"] : ["install-cli", "Install Command Line Tool…"],
   ];
   const out: PaletteItem[] = items.map(([id, label, shortcut]) => ({ id: `cmd:${id}`, label, shortcut }));
   for (const a of state.accounts) {
@@ -988,12 +990,29 @@ function command(id: string): void {
       void checkForUpdates();
       break;
     case "install-cli":
-      void api.installCli().then(toast, (e) => toast(message(e)));
+      void installCli();
+      break;
+    case "uninstall-cli":
+      void uninstallCli();
       break;
     case "website":
       void api.openUrl("https://github.com/pwittchen/horin");
       break;
   }
+}
+
+// ---- command line tool ----
+
+/** Whether `/usr/local/bin/horin` is this app's; kept fresh by `cli://changed`. The palette
+ *  offers Install or Uninstall to match. */
+let cliInstalled = false;
+
+async function installCli(): Promise<void> {
+  await api.installCli().then(toast, (e) => toast(message(e)));
+}
+
+async function uninstallCli(): Promise<void> {
+  await api.uninstallCli().then(toast, (e) => toast(message(e)));
 }
 
 // ---- zoom ----
@@ -1358,6 +1377,10 @@ async function boot(): Promise<void> {
     }),
     on<null>("mcp://status", () => void refreshMcp()),
     on<null>("mcp://activity", () => settings.refresh("MCP")),
+    on<boolean>("cli://changed", (installed) => {
+      cliInstalled = installed;
+      settings.refresh("Terminal");
+    }),
     on<string>("clock://timezone", (zone) => {
       state.timeZone = zone;
       clearCache();
@@ -1382,6 +1405,7 @@ async function boot(): Promise<void> {
   ]);
   for (const r of await api.takePending()) handleRequest(r);
   void refreshMcp();
+  void api.cliStatus().then((installed) => (cliInstalled = installed), () => {});
 
   const action = changelogStartupAction(b.config.session.last_seen_version, b.version);
   if (action !== "none") {

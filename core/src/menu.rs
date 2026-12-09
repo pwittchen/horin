@@ -50,6 +50,35 @@ pub fn set_calendar_items_enabled<R: Runtime>(
     Ok(())
 }
 
+/// The horin menu's Install / Uninstall Command Line Tool… item. One item whose label follows
+/// the command's state; `main.rs` turns its id into `install-cli` or `uninstall-cli`.
+pub const CLI_ITEM: &str = "cli-tool";
+
+fn cli_label(installed: bool) -> &'static str {
+    if installed {
+        "Uninstall Command Line Tool…"
+    } else {
+        "Install Command Line Tool…"
+    }
+}
+
+/// Relabels the Install / Uninstall Command Line Tool… item.
+pub fn set_cli_item<R: Runtime>(app: &AppHandle<R>, installed: bool) -> tauri::Result<()> {
+    let Some(menu) = app.menu() else {
+        return Ok(());
+    };
+    for kind in menu.items()? {
+        if let Some(item) = kind
+            .as_submenu()
+            .and_then(|sub| sub.get(CLI_ITEM))
+            .and_then(|k| k.as_menuitem().cloned())
+        {
+            item.set_text(cli_label(installed))?;
+        }
+    }
+    Ok(())
+}
+
 fn item<R: Runtime>(
     app: &AppHandle<R>,
     id: &str,
@@ -69,7 +98,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         &[
             &item(app, "about", "About horin", None)?,
             &item(app, "check-updates", "Check for Updates…", None)?,
-            &item(app, "install-cli", "Install Command Line Tool…", None)?,
+            &item(app, CLI_ITEM, cli_label(crate::control::installed()), None)?,
             &sep()?,
             &item(app, "settings", "Settings…", Some("CmdOrCtrl+,"))?,
             &sep()?,

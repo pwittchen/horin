@@ -87,6 +87,7 @@ fn main() {
             }
 
             control::serve(&handle);
+            control::refresh_cli(&handle);
             menubar::create_popover(&handle);
             menubar::refresh(&handle);
             menubar::start_ticks(&handle);
@@ -161,7 +162,9 @@ fn main() {
             commands::get_changelog,
             commands::mark_changelog_seen,
             commands::restart_app,
+            control::cli_status,
             control::install_cli,
+            control::uninstall_cli,
         ])
         .build(tauri::generate_context!())
         .expect("error while building horin")
@@ -202,7 +205,14 @@ fn on_signal(app: &AppHandle, signal: Signal) {
 
 /// Menu items go to the main window, opened first when it is hidden.
 fn on_menu_event(app: &AppHandle, event: &MenuEvent) {
-    let id = event.id().0.as_str();
+    let mut id = event.id().0.as_str();
+    if id == menu::CLI_ITEM {
+        id = if control::installed() {
+            "uninstall-cli"
+        } else {
+            "install-cli"
+        };
+    }
     if id == "close-window" {
         let focused_popover = app
             .get_webview_window(menubar::POPOVER)
@@ -248,6 +258,7 @@ fn on_window_event(window: &Window, event: &WindowEvent) {
             }
         }
         WindowEvent::Focused(true) => {
+            control::refresh_cli(app);
             let _ = app.emit_to(windows::MAIN, "window://focused", ());
         }
         WindowEvent::ThemeChanged(_) => {

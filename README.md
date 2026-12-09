@@ -106,7 +106,8 @@ with `⌘Z`.
 ## Command line
 
 The app binary doubles as the `horin` command. The Homebrew cask links it; with the DMG, use
-**horin → Install Command Line Tool…** (links `/usr/local/bin/horin`).
+**horin → Install Command Line Tool…** or **Settings → Terminal** (links `/usr/local/bin/horin`;
+Uninstall is offered there once it's installed).
 
 ```sh
 horin today                                         # today's agenda

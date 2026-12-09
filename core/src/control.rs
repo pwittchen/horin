@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 use crate::config;
 
@@ -202,16 +202,112 @@ fn launch() -> Result<(), String> {
 /// Where `Install Command Line Tool…` links the binary.
 const LINK: &str = "/usr/local/bin/horin";
 
-/// Links `/usr/local/bin/horin` to this binary (asking for an administrator password when the
-/// folder isn't writable). Returns a message for a toast.
-#[tauri::command]
-pub async fn install_cli() -> Result<String, String> {
-    let exe = std::env::current_exe()
+/// The `cli://changed` event: the command was installed or removed (payload: installed).
+pub const CLI_CHANGED: &str = "cli://changed";
+
+/// What the horin menu offers now: Uninstall (true) or Install (false).
+static MENU_CLI_INSTALLED: AtomicBool = AtomicBool::new(false);
+
+fn this_exe() -> Result<PathBuf, String> {
+    std::env::current_exe()
         .and_then(|p| p.canonicalize())
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("Couldn't find horin's binary: {e}"))
+}
+
+/// A copy run from the DMG or by App Translocation: a link to it would soon dangle.
+fn transient(exe: &Path) -> bool {
+    let s = exe.to_string_lossy();
+    s.starts_with("/Volumes/") || s.contains("/AppTranslocation/")
+}
+
+/// Whether `link` is a symbolic link that leads to `exe`. A link to another copy of horin, or
+/// one left dangling when horin moved, isn't ours.
+fn links_to(link: &Path, exe: &Path) -> bool {
+    std::fs::symlink_metadata(link).is_ok_and(|m| m.file_type().is_symlink())
+        && link.canonicalize().is_ok_and(|t| t == exe)
+}
+
+/// Whether `/usr/local/bin/horin` runs this app: the horin menu, the palette and Settings →
+/// Terminal then offer Uninstall instead of Install. A few file system calls; cheap enough to
+/// ask when the window gets focus.
+#[must_use]
+pub fn installed() -> bool {
+    this_exe().is_ok_and(|exe| links_to(Path::new(LINK), &exe))
+}
+
+/// Follows the command being installed or removed, from horin or from a terminal: relabels the
+/// menu item and tells the window. Called at launch, after Install / Uninstall and when the
+/// window gets focus.
+pub fn refresh_cli(app: &AppHandle) {
+    let now = installed();
+    if MENU_CLI_INSTALLED.swap(now, Ordering::SeqCst) == now {
+        return;
+    }
+    if let Err(e) = crate::menu::set_cli_item(app, now) {
+        eprintln!("horin: menu not updated: {e}");
+    }
+    let _ = app.emit(CLI_CHANGED, now);
+}
+
+fn quote(p: &Path) -> String {
+    format!("'{}'", p.display().to_string().replace('\'', "'\\''"))
+}
+
+/// Runs `shell` as an administrator, after macOS asks for the password with `prompt`.
+/// `Ok(false)` when the user cancels.
+fn as_admin(shell: &str, prompt: &str, failed: &str) -> Result<bool, String> {
+    let script = format!(
+        "do shell script \"{}\" with prompt \"{prompt}\" with administrator privileges",
+        shell.replace('\\', "\\\\").replace('"', "\\\"")
+    );
+    let out = std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", &script])
+        .output()
+        .map_err(|e| format!("Couldn't ask for permission: {e}"))?;
+    if out.status.success() {
+        Ok(true)
+    } else {
+        let msg = String::from_utf8_lossy(&out.stderr);
+        if msg.contains("-128") {
+            Ok(false)
+        } else {
+            Err(format!("{failed}: {}", msg.trim()))
+        }
+    }
+}
+
+/// Whether the horin command is installed in `/usr/local/bin` (SPEC.md §11.4).
+#[tauri::command]
+pub async fn cli_status() -> bool {
+    installed()
+}
+
+/// Install Command Line Tool… (horin menu, palette, Settings → Terminal): links
+/// `/usr/local/bin/horin` to this binary, asking for an administrator password when the folder
+/// isn't writable. Returns a message for a toast.
+#[tauri::command]
+pub async fn install_cli(app: AppHandle) -> Result<String, String> {
+    let done = install();
+    refresh_cli(&app);
+    done
+}
+
+/// Uninstall Command Line Tool…: removes `/usr/local/bin/horin`, only when it's this app's link.
+#[tauri::command]
+pub async fn uninstall_cli(app: AppHandle) -> Result<String, String> {
+    let done = uninstall();
+    refresh_cli(&app);
+    done
+}
+
+fn install() -> Result<String, String> {
+    let exe = this_exe()?;
+    if transient(&exe) {
+        return Err("Move horin to the Applications folder and open it from there first".into());
+    }
     let link = Path::new(LINK);
-    if std::fs::read_link(link).is_ok_and(|t| t == exe) {
-        return Ok(format!("The horin command is already installed in {LINK}"));
+    if links_to(link, &exe) {
+        return Ok("The horin command is already installed — run `horin help` in Terminal".into());
     }
     if link.exists() && !std::fs::symlink_metadata(link).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(format!("{LINK} exists and isn't a link — remove it first"));
@@ -222,39 +318,61 @@ pub async fn install_cli() -> Result<String, String> {
         std::os::unix::fs::symlink(&exe, link)
     })();
     if direct.is_err() {
-        let quote = |p: &Path| format!("'{}'", p.display().to_string().replace('\'', "'\\''"));
         let shell = format!(
             "mkdir -p /usr/local/bin && ln -sfn {} {}",
             quote(&exe),
             quote(link)
         );
-        let script = format!(
-            "do shell script \"{}\" with prompt \"horin wants to install the horin command in /usr/local/bin.\" with administrator privileges",
-            shell.replace('\\', "\\\\").replace('"', "\\\"")
-        );
-        let out = std::process::Command::new("/usr/bin/osascript")
-            .args(["-e", &script])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            let msg = String::from_utf8_lossy(&out.stderr);
-            if msg.contains("-128") {
-                return Err("Installation cancelled".into());
-            }
-            return Err(format!(
-                "Couldn't install the horin command: {}",
-                msg.trim()
-            ));
+        let done = as_admin(
+            &shell,
+            "horin wants to install the horin command in /usr/local/bin.",
+            "Couldn't install the horin command",
+        )?;
+        if !done {
+            return Err("Installation cancelled".into());
         }
     }
-    Ok(format!(
-        "Installed the horin command in {LINK} — run `horin help` in a terminal"
-    ))
+    Ok("Installed the horin command — run `horin help` in Terminal".into())
+}
+
+fn uninstall() -> Result<String, String> {
+    let exe = this_exe()?;
+    let link = Path::new(LINK);
+    if !links_to(link, &exe) {
+        return Ok("The horin command isn't installed".into());
+    }
+    if std::fs::remove_file(link).is_err() {
+        let done = as_admin(
+            &format!("rm -f {}", quote(link)),
+            "horin wants to remove the horin command from /usr/local/bin.",
+            "Couldn't remove the horin command",
+        )?;
+        if !done {
+            return Err("Uninstallation cancelled".into());
+        }
+    }
+    Ok(
+        "Removed the horin command. Install it again in Settings → Terminal or the horin menu"
+            .into(),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transient_locations() {
+        assert!(transient(Path::new(
+            "/Volumes/horin/horin.app/Contents/MacOS/horin"
+        )));
+        assert!(transient(Path::new(
+            "/private/var/folders/x/AppTranslocation/1/d/horin.app/Contents/MacOS/horin"
+        )));
+        assert!(!transient(Path::new(
+            "/Applications/horin.app/Contents/MacOS/horin"
+        )));
+    }
 
     #[test]
     fn replies() {

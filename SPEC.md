@@ -629,6 +629,9 @@ enabled = true                # event alerts as macOS notifications (8.5)
     length, "soon" threshold, look-ahead, today only.
   - **MCP:** enable switch, status, connection command, regenerate token, allow changes,
     calendars agents can see, activity log (see 11.1).
+  - **Terminal:** the `horin` command (11.4): `Install Command Line Tool…`, or, once installed,
+    "Installed in /usr/local/bin" and `Uninstall Command Line Tool…`, with a note that it acts
+    as the user, so the MCP limits don't apply to it.
   - **Accounts:** read-only list of accounts and their calendars, plus `Open Internet Accounts…`
     with a one-line explanation that accounts are managed by macOS.
   Every change applies immediately and is saved. `Edit as Text File` opens `config.toml` in the
@@ -725,8 +728,11 @@ Same model as zora's MCP server:
 ### 11.4 Command line
 The app binary doubles as the **`horin` command** (the full reference is
 [docs/cli.md](docs/cli.md)). The Homebrew cask links it (`binary`); with the DMG,
-`horin → Install Command Line Tool…` (menu and palette) links `/usr/local/bin/horin` to the
-running app's binary, asking for an administrator password when the folder isn't writable.
+`horin → Install Command Line Tool…` (menu, palette and Settings → Terminal) links
+`/usr/local/bin/horin` to the running app's binary, asking for an administrator password when
+the folder isn't writable. Once that link is the app's, the same places offer
+`Uninstall Command Line Tool…`, which removes it (only when it leads to this app). The menu item
+follows changes made from a terminal when the window gets focus.
 - **App or CLI:** any argument means the CLI, except the ones macOS passes to apps (`-psn_…`,
   `-NS…`, `-Apple…`). Without arguments, the binary is the CLI (prints help) when started
   through a link or `$PATH`, the app when started by its own path (Finder, `open`, `tauri dev`).
