@@ -55,12 +55,19 @@ export class Settings {
   private themes: string[] = [];
   /** Reloads the MCP tab's status in place (keeps the token shown or hidden). */
   private mcpReload: (() => Promise<void>) | null = null;
+  /** The panel glides to its new height when the content changes (a tab switch, accounts or
+   *  MCP status loading in) instead of jumping, as in zora; it stays centered in the scrim. */
+  private readonly panel: HTMLElement;
+  private readonly resize = new ResizeObserver(() => this.glide());
+  private height: number | null = null;
+  private glideAnim: Animation | null = null;
 
   constructor(
     private readonly root: HTMLElement,
     private readonly body: HTMLElement,
     private readonly cb: SettingsCallbacks,
   ) {
+    this.panel = root.querySelector<HTMLElement>(".panel")!;
     root.addEventListener("click", (e) => {
       if (e.target === root) this.cb.exit();
     });
@@ -79,6 +86,10 @@ export class Settings {
   hide(): void {
     for (const d of this.dropdowns) d.hide();
     this.root.hidden = true;
+    this.resize.disconnect();
+    this.glideAnim?.cancel();
+    this.glideAnim = null;
+    this.height = null;
   }
 
   /** Opens the panel, on `tab` when given (e.g. "MCP"). */
@@ -126,6 +137,32 @@ export class Settings {
     section.append(...this.content(TABS[this.tab][0]));
     this.body.replaceChildren(tabs, section);
     for (const s of this.syncs) s();
+    this.resize.disconnect();
+    this.resize.observe(section);
+  }
+
+  /** Animates the panel from the height it last showed to its natural one. Runs from the
+   *  ResizeObserver, after layout and before paint, so the new height never flashes. */
+  private glide(): void {
+    if (!this.open) return;
+    let from = this.height;
+    if (this.glideAnim) {
+      from = this.panel.getBoundingClientRect().height;
+      this.glideAnim.cancel();
+      this.glideAnim = null;
+    }
+    const to = this.panel.getBoundingClientRect().height;
+    this.height = to;
+    // No glide for the first placement (the panel pops in) or with Reduce Motion on.
+    if (from === null || Math.abs(from - to) < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const anim = this.panel.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+      duration: 240,
+      easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    });
+    anim.onfinish = () => {
+      if (this.glideAnim === anim) this.glideAnim = null;
+    };
+    this.glideAnim = anim;
   }
 
   private get cfg(): Config {
