@@ -422,13 +422,28 @@ export class Settings {
     for (const a of state.accounts) {
       const li = el("li");
       li.append(el("strong", "", a.title), el("span", "note", `  ${a.kind}`));
-      const cals = el("div", "cals");
+      const cals = el("ul", "cals");
       for (const c of a.calendars) {
-        const s = el("span", "");
+        const row = el("li", c.excluded ? "excluded" : "");
         const dot = el("span", "d-dot");
-        s.style.setProperty("--cal", c.color);
-        s.append(dot, c.title + (c.writable ? "" : " (read-only)"));
-        cals.append(s);
+        row.style.setProperty("--cal", c.color);
+        const name = el("span", "cal-title", c.title + (c.writable ? "" : " (read-only)"));
+        const eye = el("button", "icon-btn eye");
+        eye.type = "button";
+        eye.innerHTML = c.excluded ? icons.eyeOff : icons.eye;
+        const label = `${c.excluded ? "Show" : "Hide"} ${c.title}`;
+        eye.title = label;
+        eye.setAttribute("aria-label", label);
+        eye.setAttribute("aria-pressed", String(!c.excluded));
+        eye.addEventListener("click", () => {
+          eye.disabled = true;
+          void api.setCalendarExcluded(c.id, !c.excluded).catch((e) => {
+            eye.disabled = false;
+            this.cb.toast(message(e));
+          });
+        });
+        row.append(dot, name, eye);
+        cals.append(row);
       }
       li.append(cals);
       list.append(li);

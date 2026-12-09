@@ -72,7 +72,8 @@ export class Sidebar {
   render(): void {
     const out: HTMLElement[] = [];
     for (const account of state.accounts) {
-      if (!account.calendars.length) continue;
+      const calendars = account.calendars.filter((c) => !c.excluded);
+      if (!calendars.length) continue;
       const head = el("button", "acct-head");
       head.type = "button";
       const open = !this.collapsed.has(account.id);
@@ -93,7 +94,7 @@ export class Sidebar {
       });
       out.push(head);
       if (!open) continue;
-      for (const cal of account.calendars) out.push(this.row(cal));
+      for (const cal of calendars) out.push(this.row(cal));
     }
     if (!out.length) out.push(el("p", "settings-para", "No calendars."));
     this.root.replaceChildren(...out);
@@ -137,7 +138,7 @@ export class Sidebar {
   }
 
   private allIds(): string[] {
-    return state.accounts.flatMap((a) => a.calendars.map((c) => c.id));
+    return state.accounts.flatMap((a) => a.calendars.filter((c) => !c.excluded).map((c) => c.id));
   }
 
   private visibleIds(): string[] {
@@ -168,7 +169,7 @@ export class Sidebar {
   }
 
   private async hideAccount(accountId: string): Promise<void> {
-    const inAccount = new Set(state.accounts.find((a) => a.id === accountId)?.calendars.map((c) => c.id));
+    const inAccount = new Set(state.accounts.find((a) => a.id === accountId)?.calendars.filter((c) => !c.excluded).map((c) => c.id));
     await this.setVisible(this.allIds(), this.visibleIds().filter((id) => !inAccount.has(id)));
   }
 
@@ -193,8 +194,9 @@ export class Sidebar {
   }
 
   private apply(visible: Set<string>): void {
-    for (const account of state.accounts) for (const c of account.calendars) c.visible = visible.has(c.id);
-    state.cfg.calendars.hidden = this.allIds().filter((id) => !visible.has(id));
+    const kept = new Set(state.cfg.calendars.hidden.filter((id) => state.calendars.get(id)?.excluded));
+    for (const account of state.accounts) for (const c of account.calendars) if (!c.excluded) c.visible = visible.has(c.id);
+    state.cfg.calendars.hidden = [...kept, ...this.allIds().filter((id) => !visible.has(id))];
     this.render();
     this.hooks.changed();
   }

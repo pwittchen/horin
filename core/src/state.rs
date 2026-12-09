@@ -86,6 +86,16 @@ impl AppState {
             .collect()
     }
 
+    /// Calendars turned off in Settings → Accounts.
+    pub fn excluded(&self) -> HashSet<String> {
+        lock(&self.config)
+            .calendars
+            .excluded
+            .iter()
+            .cloned()
+            .collect()
+    }
+
     pub fn log_activity(&self, app: &AppHandle, entry: Activity) {
         let mut log = lock(&self.activity);
         log.push_front(entry);
@@ -129,6 +139,7 @@ pub fn apply(app: &AppHandle, old: &Config, new: &Config) {
     }
     if old.menubar != new.menubar
         || old.calendars.hidden != new.calendars.hidden
+        || old.calendars.excluded != new.calendars.excluded
         || old.view.show_declined != new.view.show_declined
     {
         crate::menubar::refresh(app);

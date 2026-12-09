@@ -136,7 +136,7 @@ impl Store {
     }
 
     /// Accounts with their calendars, sorted as in SPEC.md §4.2.
-    pub fn accounts(&self, hidden: &HashSet<String>) -> Vec<Account> {
+    pub fn accounts(&self, hidden: &HashSet<String>, excluded: &HashSet<String>) -> Vec<Account> {
         let mut accounts: HashMap<String, Account> = HashMap::new();
         for cal in &self.calendars() {
             // SAFETY: plain property reads.
@@ -172,7 +172,8 @@ impl Store {
                     calendars: vec![],
                 });
             account.calendars.push(Calendar {
-                visible: !hidden.contains(&id),
+                visible: !hidden.contains(&id) && !excluded.contains(&id),
+                excluded: excluded.contains(&id),
                 id,
                 title,
                 color: convert::color(&cal),

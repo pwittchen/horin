@@ -582,6 +582,7 @@ secondary_timezone = ""        # IANA name, e.g. "America/New_York"; empty = off
 
 [calendars]
 hidden = []                    # calendarIdentifier values hidden in horin
+excluded = []                  # turned off in Settings → Accounts: not in the sidebar nor any view
 default = ""                   # calendarIdentifier for new events; empty = system default
 
 [events]

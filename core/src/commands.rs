@@ -138,6 +138,22 @@ pub fn set_calendar_visible(app: AppHandle, state: State<'_, AppState>, id: Stri
     });
 }
 
+/// Turns a calendar off or back on in Settings → Accounts.
+#[tauri::command]
+pub fn set_calendar_excluded(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    excluded: bool,
+) {
+    state.update_config(&app, |cfg| {
+        cfg.calendars.excluded.retain(|h| *h != id);
+        if excluded {
+            cfg.calendars.excluded.push(id);
+        }
+    });
+}
+
 /// Shows exactly `visible` among `all` (solo, show all, hide all in account).
 #[tauri::command]
 pub fn set_visible_only(

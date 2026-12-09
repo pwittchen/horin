@@ -138,6 +138,9 @@ impl Default for ViewConfig {
 pub struct CalendarsConfig {
     /// `calendarIdentifier` values hidden in horin.
     pub hidden: Vec<String>,
+    /// `calendarIdentifier` values turned off in Settings → Accounts: left out of the
+    /// sidebar and of every view.
+    pub excluded: Vec<String>,
     /// `calendarIdentifier` for new events; empty = system default.
     pub default: String,
 }
@@ -457,6 +460,7 @@ mod tests {
         let mut cfg = Config::default();
         cfg.menubar.style = MenubarStyle::Countdown;
         cfg.calendars.hidden = vec!["a".into()];
+        cfg.calendars.excluded = vec!["b".into()];
         cfg.session.last_view = Some("month".into());
         let text = toml::to_string_pretty(&cfg).unwrap();
         assert!(text.contains("style = \"countdown\""));

@@ -723,6 +723,7 @@ function commandItems(): PaletteItem[] {
   const out: PaletteItem[] = items.map(([id, label, shortcut]) => ({ id: `cmd:${id}`, label, shortcut }));
   for (const a of state.accounts) {
     for (const c of a.calendars) {
+      if (c.excluded) continue;
       out.push({
         id: `cal:${c.id}`,
         label: `${c.visible ? "Hide" : "Show"} calendar ${c.title}`,
@@ -1165,7 +1166,7 @@ function applyConfig(cfg: Config, previous: Config | null): void {
   if (changed((c) => [c.ui.theme, c.ui.mode])) {
     void loadTheme(cfg.ui.theme).then(applyTheme);
   }
-  if (changed((c) => [c.calendars.hidden, c.view.show_declined])) {
+  if (changed((c) => [c.calendars.hidden, c.calendars.excluded, c.view.show_declined])) {
     clearCache();
     void loadAccounts();
   }

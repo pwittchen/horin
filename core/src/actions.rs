@@ -40,10 +40,10 @@ fn announce(app: &AppHandle, by: &By, title: &str, verb: &str) {
 }
 
 pub async fn accounts(app: &AppHandle) -> Result<Vec<Account>> {
-    let hidden = state(app).hidden();
+    let (hidden, excluded) = (state(app).hidden(), state(app).excluded());
     state(app)
         .calendars
-        .run(move |store| store.accounts(&hidden))
+        .run(move |store| store.accounts(&hidden, &excluded))
         .await
 }
 
@@ -65,12 +65,18 @@ pub async fn events(
         .collect())
 }
 
-/// Events of the calendars visible in the sidebar, honouring `show_declined`.
+/// Events of the calendars visible in the sidebar (neither hidden there nor turned off
+/// in Settings), honouring `show_declined`.
 pub async fn visible_events(app: &AppHandle, start: i64, end: i64) -> Result<Vec<Event>> {
     let (hidden, show_declined) = {
         let cfg = lock(&state(app).config);
         (
-            cfg.calendars.hidden.iter().cloned().collect::<HashSet<_>>(),
+            cfg.calendars
+                .hidden
+                .iter()
+                .chain(&cfg.calendars.excluded)
+                .cloned()
+                .collect::<HashSet<_>>(),
             cfg.view.show_declined,
         )
     };

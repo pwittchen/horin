@@ -24,7 +24,7 @@ export interface Config {
     hour_height: number;
     secondary_timezone: string;
   };
-  calendars: { hidden: string[]; default: string };
+  calendars: { hidden: string[]; excluded: string[]; default: string };
   events: { default_duration: number; default_alert: number; snap_minutes: number };
   menubar: {
     style: MenubarStyle;
@@ -52,7 +52,10 @@ export interface Calendar {
   title: string;
   color: string;
   writable: boolean;
+  /** Shown in the sidebar and the views: not hidden there nor turned off in Settings. */
   visible: boolean;
+  /** Turned off in Settings → Accounts: left out of the sidebar. */
+  excluded: boolean;
   account_id: string;
   account: string;
 }
@@ -263,6 +266,7 @@ export const api = {
   setCalendarMenu: (enabled: boolean) => invoke<void>("set_calendar_menu", { enabled }),
   listAccounts: () => invoke<Account[]>("list_accounts"),
   setCalendarVisible: (id: string, visible: boolean) => invoke<void>("set_calendar_visible", { id, visible }),
+  setCalendarExcluded: (id: string, excluded: boolean) => invoke<void>("set_calendar_excluded", { id, excluded }),
   setVisibleOnly: (all: string[], visible: string[]) => invoke<void>("set_visible_only", { all, visible }),
   setDefaultCalendar: (id: string) => invoke<void>("set_default_calendar", { id }),
   defaultCalendar: () => invoke<string | null>("default_calendar"),

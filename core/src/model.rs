@@ -21,7 +21,10 @@ pub struct Calendar {
     /// `#rrggbb`
     pub color: String,
     pub writable: bool,
+    /// Shown in the sidebar and the views: not hidden there nor turned off in Settings.
     pub visible: bool,
+    /// Turned off in Settings → Accounts: left out of the sidebar.
+    pub excluded: bool,
     pub account_id: String,
     pub account: String,
 }

@@ -106,7 +106,7 @@ export function rememberYear(year: number, counts: number[]): void {
 
 /** Writable calendars, for the calendar pickers. */
 export function writableCalendars(): Calendar[] {
-  return state.accounts.flatMap((a) => a.calendars.filter((c) => c.writable));
+  return state.accounts.flatMap((a) => a.calendars.filter((c) => c.writable && !c.excluded));
 }
 
 /** Text fields take keys; single-letter shortcuts are off while one is focused. */

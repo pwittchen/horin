@@ -2738,12 +2738,37 @@ textarea.d-input {
 }
 
 .acct-list .cals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-top: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.acct-list .cals > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.acct-list .cals .cal-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acct-list .cals .eye {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.acct-list .cals > li.excluded .d-dot,
+.acct-list .cals > li.excluded .cal-title {
+  opacity: 0.45;
 }
 
 /* ---- dropdowns (dropdown.ts), as in kayet ---- */
