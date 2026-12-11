@@ -129,7 +129,11 @@ Single-letter shortcuts work only when no text field is focused.
     enabled = false
     allow_changes = true
 
-## Author
+## Contact & Support
 
-Piotr Wittchen (https://wittchen.io), available for contracts, project development and
-consulting: piotr@wittchen.io. Source: https://github.com/pwittchen/horin
+Piotr Wittchen, software engineer and creator of horin. Questions, feedback or bug reports: piotr@wittchen.io. I am available for contracts, project development and consulting.
+
+- Email: [piotr@wittchen.io](mailto:piotr@wittchen.io)
+- Website: [wittchen.io](https://wittchen.io)
+- GitHub: [github.com/pwittchen](https://github.com/pwittchen)
+- Source code: [github.com/pwittchen/horin](https://github.com/pwittchen/horin)
