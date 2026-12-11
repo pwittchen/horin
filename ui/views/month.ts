@@ -1,4 +1,5 @@
-// Month view (SPEC.md §6.3): a 6-week grid of one-line chips, "+N more" for full cells.
+// Month view (SPEC.md §6.3): a 6-week grid of one-line chips, multi-day events as one bar
+// across the days of each week, "+N more" for full cells.
 
 import type { CalEvent, RangeView } from "../api";
 import { el, eventClasses, state, titleNode, type Period } from "../state";
@@ -52,22 +53,86 @@ export class MonthView {
     requestAnimationFrame(() => {
       const height = this.cells[0]?.clientHeight ?? 100;
       const fit = Math.max(1, Math.floor((height - CELL_HEAD) / CHIP_HEIGHT));
-      this.cells.forEach((cell, i) => {
-        const list = perDay[i];
-        const shown = list.length > fit ? fit - 1 : list.length;
-        for (const e of list.slice(0, shown)) cell.append(chip(e));
-        if (list.length > shown) {
-          const more = el("button", "more", `+${list.length - shown} more`);
-          more.type = "button";
-          more.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            this.showDay(i, list, more);
-          });
-          cell.append(more);
-        }
-      });
+      for (let w = 0; w * 7 < this.cells.length; w++) this.layWeek(grid, w, fit, perDay);
     });
     this.pointer(grid);
+  }
+
+  /**
+   * One week row: all-day and multi-day events become bars across the days they cover, each
+   * in a slot (line) of its own for the whole week; timed events follow as chips in each cell.
+   */
+  private layWeek(grid: HTMLElement, w: number, fit: number, perDay: CalEvent[][]): void {
+    const from = w * 7;
+    const to = Math.min(from + 7, this.cells.length);
+    const segs = this.range.bars
+      .filter((b) => b.start_day < to && b.end_day > from && state.events.has(b.id))
+      .map((b) => ({ e: state.events.get(b.id)!, s: Math.max(b.start_day, from), t: Math.min(b.end_day, to), row: b.row }))
+      .sort((a, b) => a.s - b.s || b.t - b.s - (a.t - a.s) || a.row - b.row);
+    // Slots: each bar takes the first line free for all its days this week.
+    const slotEnd: number[] = [];
+    const slots = new Map<(typeof segs)[number], number>();
+    const daySlots: ((typeof segs)[number] | null)[][] = Array.from({ length: to - from }, () => []);
+    for (const seg of segs) {
+      let slot = slotEnd.findIndex((end) => end <= seg.s);
+      if (slot < 0) slot = slotEnd.length;
+      slotEnd[slot] = seg.t;
+      slots.set(seg, slot);
+      for (let d = seg.s; d < seg.t; d++) daySlots[d - from][slot] = seg;
+    }
+    // Per day: how many slot lines are shown, then the timed chips and "+N more".
+    const shownSlots: number[] = [];
+    for (let d = from; d < to; d++) {
+      const cell = this.cells[d];
+      const lines = Array.from(daySlots[d - from], (x) => x ?? null);
+      const timed = perDay[d].filter((e) => !lines.some((x) => x?.e === e));
+      const entries = lines.length + timed.length;
+      const shown = entries > fit ? fit - 1 : entries;
+      const slotsShown = Math.min(lines.length, shown);
+      shownSlots.push(slotsShown);
+      for (let i = 0; i < slotsShown; i++) cell.append(el("div", "slot"));
+      for (const e of timed.slice(0, shown - slotsShown)) cell.append(chip(e));
+      const hidden = lines.slice(slotsShown).filter(Boolean).length + Math.max(0, timed.length - (shown - slotsShown));
+      if (hidden > 0) {
+        const more = el("button", "more", `+${hidden} more`);
+        more.type = "button";
+        more.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          this.showDay(d, perDay[d], more);
+        });
+        cell.append(more);
+      }
+    }
+    // The bars, split where a day has no room left for their slot.
+    const rows = Math.ceil(this.cells.length / 7);
+    for (const seg of segs) {
+      const slot = slots.get(seg)!;
+      let d = seg.s;
+      while (d < seg.t) {
+        if (shownSlots[d - from] <= slot) {
+          d++;
+          continue;
+        }
+        const start = d;
+        while (d < seg.t && shownSlots[d - from] > slot) d++;
+        const spacer = this.cells[start].querySelectorAll<HTMLElement>(".slot")[slot];
+        const bar = chip(seg.e);
+        bar.classList.add("month-bar");
+        const first = addDays(this.period.first, start);
+        const last = addDays(this.period.first, d - 1);
+        const before = !sameDay(first, new Date(seg.e.start));
+        const after = !sameDay(last, new Date(Math.max(seg.e.start, seg.e.end - 1)));
+        bar.classList.toggle("cont-before", before);
+        bar.classList.toggle("cont-after", after);
+        const inL = before ? 1 : 5;
+        const inR = after ? 0 : 4;
+        const col = start - from;
+        bar.style.left = `calc(${col} * 100% / 7 + ${inL}px)`;
+        bar.style.width = `calc(${d - start} * 100% / 7 - ${inL + inR}px)`;
+        bar.style.top = `calc(${w} * 100% / ${rows} + ${spacer.offsetTop}px)`;
+        grid.append(bar);
+      }
+    }
   }
 
   /** Each day's events: all-day and multi-day first, then timed ones by start. */
@@ -131,10 +196,14 @@ export class MonthView {
       if (e.button !== 0) return;
       const target = e.target as HTMLElement;
       if (target.closest(".more")) return;
+      // By coordinates: multi-day bars lie over the cells, not inside them.
       const cellAt = (x: number, y: number) =>
-        (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>(".cell");
+        this.cells.find((c) => {
+          const r = c.getBoundingClientRect();
+          return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+        });
       const c = target.closest<HTMLElement>(".chip");
-      const cell = target.closest<HTMLElement>(".cell");
+      const cell = target.closest<HTMLElement>(".cell") ?? cellAt(e.clientX, e.clientY);
       if (!cell) return;
       if (c?.dataset.id) {
         const ev = state.events.get(c.dataset.id);
@@ -178,7 +247,9 @@ export class MonthView {
       const ghost = el("div", "chip allday ghost");
       ghost.style.setProperty("--cal", defaultColor());
       ghost.append(el("span", "title", "New event"));
-      cell.querySelector(".cell-num")!.after(ghost);
+      // Below the day's bar lines, so the ghost doesn't sit under a bar.
+      const slots = cell.querySelectorAll(".slot");
+      (slots[slots.length - 1] ?? cell.querySelector(".cell-num")!).after(ghost);
       this.hooks.create(day.getTime(), addDays(day, 1).getTime(), true, ghost);
     });
   }

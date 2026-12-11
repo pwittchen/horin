@@ -1459,6 +1459,7 @@ body.resizing-event * {
 }
 
 .month-grid {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: grid;
@@ -1567,6 +1568,29 @@ body.resizing-event * {
   background: var(--bg);
   border: 1px dashed var(--cal);
   border-left: 3px solid var(--cal);
+}
+
+/* A line kept free in a cell for a bar laid over the week row. */
+.slot {
+  flex: none;
+  height: 16px;
+}
+
+/* All-day and multi-day events: one bar across the days of a week row. */
+.month-bar {
+  position: absolute;
+  z-index: 1;
+}
+
+.month-bar.cont-before {
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.month-bar.cont-after {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .more {
