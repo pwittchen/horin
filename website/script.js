@@ -6,45 +6,24 @@ const $ = (id) => document.getElementById(id);
 
 // ---------------------------------------------------------------------------------------------
 // Theme palettes of the window preview: the base tokens of the built-in `horin` palette
-// (SPEC.md §9) and of the bundled themes (themes/*.toml). Nord is dark only.
+// (SPEC.md §9) and of a few of the bundled themes (themes/*.toml); the caption says there are more.
+// Nord is dark only.
 const DARK = {
   horin: { bg: "#0f0f10", side: "#161618", text: "#ededed", muted: "#8a8a8f", border: "#2a2a2e", accent: "#ff6369" },
-  "1984": { bg: "#0d0f31", side: "#070825", text: "#f1f1f1", muted: "#7b7f86", border: "#181a1f", accent: "#46bdff" },
-  ayu: { bg: "#10141c", side: "#0d1017", text: "#bfbdb6", muted: "#5a6378", border: "#1b1f29", accent: "#e6b450" },
-  bluloco: { bg: "#282c34", side: "#22252a", text: "#abb2bf", muted: "#636d83", border: "#3d434f", accent: "#3691ff" },
   catppuccin: { bg: "#1e1e2e", side: "#181825", text: "#cdd6f4", muted: "#9399b2", border: "#313244", accent: "#cba6f7" },
-  everforest: { bg: "#2d353b", side: "#232a2e", text: "#d3c6aa", muted: "#859289", border: "#3d484d", accent: "#a7c080" },
-  flexoki: { bg: "#100f0f", side: "#1c1b1a", text: "#cecdc3", muted: "#878580", border: "#282726", accent: "#4385be" },
-  github: { bg: "#0d1117", side: "#010409", text: "#e6edf3", muted: "#7d8590", border: "#30363d", accent: "#2f81f7" },
   gruvbox: { bg: "#282828", side: "#1d2021", text: "#ebdbb2", muted: "#928374", border: "#3c3836", accent: "#83a598" },
-  kanagawa: { bg: "#1f1f28", side: "#181820", text: "#dcd7ba", muted: "#727169", border: "#2a2a37", accent: "#7fb4ca" },
-  modus: { bg: "#000000", side: "#1e1e1e", text: "#ffffff", muted: "#989898", border: "#303030", accent: "#2fafff" },
   nord: { bg: "#2e3440", side: "#3b4252", text: "#d8dee9", muted: "#7b88a1", border: "#434c5e", accent: "#88c0d0" },
   "rose-pine": { bg: "#191724", side: "#1f1d2e", text: "#e0def4", muted: "#908caa", border: "#26233a", accent: "#c4a7e7" },
   solarized: { bg: "#002b36", side: "#073642", text: "#839496", muted: "#586e75", border: "#073642", accent: "#268bd2" },
   "tokyo-night": { bg: "#1a1b26", side: "#16161e", text: "#c0caf5", muted: "#737aa2", border: "#292e42", accent: "#7aa2f7" },
-  vitesse: { bg: "#121212", side: "#121212", text: "#dbd7ca", muted: "#959da5", border: "#191919", accent: "#4d9375" },
-  white: { bg: "#000000", side: "#000000", text: "#ffffff", muted: "#a8a8b1", border: "#1e1d27", accent: "#7d46fc" },
-  zenwritten: { bg: "#191919", side: "#202020", text: "#bbbbbb", muted: "#6d6d6d", border: "#2c2c2c", accent: "#6099c0" },
 };
 const LIGHT = {
   horin: { bg: "#ffffff", side: "#f7f7f8", text: "#171717", muted: "#737373", border: "#ebebeb", accent: "#e5484d" },
-  "1984": { bg: "#e4e5f5", side: "#dfe0f0", text: "#19152c", muted: "#585d74", border: "#dcddec", accent: "#ff16b0" },
-  ayu: { bg: "#fcfcfc", side: "#f8f9fa", text: "#5c6166", muted: "#828e9f", border: "#e1e5e9", accent: "#f29718" },
-  bluloco: { bg: "#f9f9f9", side: "#e8e8e8", text: "#383a42", muted: "#a0a1a7", border: "#d5d7d8", accent: "#0099e1" },
   catppuccin: { bg: "#eff1f5", side: "#e6e9ef", text: "#4c4f69", muted: "#6c6f85", border: "#ccd0da", accent: "#8839ef" },
-  everforest: { bg: "#fdf6e3", side: "#efebd4", text: "#5c6a72", muted: "#939f91", border: "#e6e2cc", accent: "#8da101" },
-  flexoki: { bg: "#fffcf0", side: "#f2f0e5", text: "#100f0f", muted: "#6f6e69", border: "#e6e4d9", accent: "#205ea6" },
-  github: { bg: "#ffffff", side: "#f6f8fa", text: "#1f2328", muted: "#656d76", border: "#d0d7de", accent: "#0969da" },
   gruvbox: { bg: "#fbf1c7", side: "#ebdbb2", text: "#3c3836", muted: "#928374", border: "#d5c4a1", accent: "#076678" },
-  kanagawa: { bg: "#f2ecbc", side: "#e5ddb0", text: "#545464", muted: "#8a8980", border: "#dcd5ac", accent: "#6693bf" },
-  modus: { bg: "#ffffff", side: "#f2f2f2", text: "#000000", muted: "#595959", border: "#e0e0e0", accent: "#0031a9" },
   "rose-pine": { bg: "#faf4ed", side: "#fffaf3", text: "#575279", muted: "#797593", border: "#f2e9e1", accent: "#907aa9" },
   solarized: { bg: "#fdf6e3", side: "#eee8d5", text: "#657b83", muted: "#93a1a1", border: "#eee8d5", accent: "#268bd2" },
   "tokyo-night": { bg: "#e1e2e7", side: "#e9e9ed", text: "#3760bf", muted: "#68709a", border: "#c4c8da", accent: "#2e7de9" },
-  vitesse: { bg: "#ffffff", side: "#ffffff", text: "#393a34", muted: "#6a737d", border: "#f0f0f0", accent: "#1c6b48" },
-  white: { bg: "#ffffff", side: "#ffffff", text: "#000000", muted: "#6b7a88", border: "#e7ecf2", accent: "#004bff" },
-  zenwritten: { bg: "#eeeeee", side: "#e5e5e5", text: "#353535", muted: "#8e8e8e", border: "#d8d8d8", accent: "#286486" },
 };
 
 const win = $("win");
@@ -61,8 +40,7 @@ function applyWinTheme() {
 }
 
 const picker = $("theme-picker");
-for (const [i, name] of ["horin", ...Object.keys(DARK).filter((n) => n !== "horin")].entries()) {
-  if (i === 9) picker.append(document.createElement("br")); // two lines of 9, see .theme-picker
+for (const name of Object.keys(DARK)) {
   const chip = document.createElement("button");
   chip.type = "button";
   chip.className = "theme-chip";
