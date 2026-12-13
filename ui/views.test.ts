@@ -12,6 +12,7 @@ import { googleCalendarUrl } from "./google";
 import { defaultAlerts, nextAlert } from "./alerts";
 import { eventClasses, period, state, step, stepDay } from "./state";
 import { isoDate, prefs, whenLines } from "./time";
+import { updateStatusText } from "./settings";
 import { shiftDays } from "./views/week";
 import { heat } from "./views/year";
 
@@ -43,9 +44,21 @@ function event(over: Partial<CalEvent> = {}): CalEvent {
     alarms: [],
     conference: null,
     time_zone: "",
+    created: 0,
     ...over,
   };
 }
+
+describe("update status", () => {
+  it("says when horin last checked and what it found", () => {
+    prefs.hour12 = false;
+    const now = new Date(2026, 11, 13, 16, 0).getTime();
+    expect(updateStatusText(null, null, now)).toBe("Not checked yet");
+    expect(updateStatusText(new Date(2026, 11, 13, 14, 5).getTime(), null, now)).toBe("Up to date · checked today at 14:05");
+    expect(updateStatusText(new Date(2026, 11, 12, 9, 0).getTime(), "0.6.0", now)).toBe("horin 0.6.0 is available · checked yesterday at 09:00");
+    expect(updateStatusText(new Date(2026, 11, 1, 9, 0).getTime(), null, now)).toMatch(/^Up to date · checked .+ at 09:00$/);
+  });
+});
 
 describe("periods", () => {
   beforeEach(() => {

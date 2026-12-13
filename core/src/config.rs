@@ -83,7 +83,12 @@ pub struct UiConfig {
     pub weather_unit: String,
     /// See-through window: the side panes show the desktop behind them, the middle only a little.
     pub transparency: bool,
+    /// Size of the whole interface, in percent (70–160); `⌘+` / `⌘-` change it.
+    pub zoom: u32,
 }
+
+/// The sizes `[ui] zoom` takes, in percent.
+pub const ZOOM_RANGE: std::ops::RangeInclusive<u32> = 70..=160;
 
 impl Default for UiConfig {
     fn default() -> Self {
@@ -103,6 +108,7 @@ impl Default for UiConfig {
             show_weather: false,
             weather_unit: "system".into(),
             transparency: false,
+            zoom: 100,
         }
     }
 }
@@ -130,6 +136,9 @@ pub struct ViewConfig {
     pub week_step: String,
     /// Show every row of the all-day lane instead of three and "+N more".
     pub expand_all_day: bool,
+    /// Order of all-day events that start on the same day and last as long: "title"
+    /// (default, alphabetical) | "created" (oldest first).
+    pub all_day_sort: String,
     pub day_start_hour: u32,
     pub hour_height: u32,
     /// IANA name; empty = off.
@@ -149,6 +158,7 @@ impl Default for ViewConfig {
             week_layout: "week".into(),
             week_step: "week".into(),
             expand_all_day: false,
+            all_day_sort: "title".into(),
             day_start_hour: 8,
             hour_height: 48,
             secondary_timezone: String::new(),
@@ -314,6 +324,12 @@ pub struct SessionConfig {
     pub skipped_version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_seen_version: Option<String>,
+    /// When horin last looked for an update and got an answer (ms since the epoch).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_update_check: Option<i64>,
+    /// The latest release that check found, e.g. `0.6.0`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latest_version: Option<String>,
 }
 
 /// `~/.horin`
@@ -357,6 +373,10 @@ pub fn parse(text: &str) -> Result<Config, toml::de::Error> {
     if cfg.view.week_step != "day" {
         cfg.view.week_step = "week".into();
     }
+    if cfg.view.all_day_sort != "created" {
+        cfg.view.all_day_sort = "title".into();
+    }
+    cfg.ui.zoom = cfg.ui.zoom.clamp(*ZOOM_RANGE.start(), *ZOOM_RANGE.end());
     Ok(cfg)
 }
 
@@ -484,6 +504,19 @@ mod tests {
         assert_eq!(set.view.week_step, "day");
         assert_eq!(set.ui.upcoming_side, "left");
         assert_eq!(set.ui.calendars_side, "right");
+    }
+
+    #[test]
+    fn zoom_and_all_day_sort_fall_back() {
+        let cfg = Config::default();
+        assert_eq!(cfg.ui.zoom, 100);
+        assert_eq!(cfg.view.all_day_sort, "title");
+        let odd = parse("[ui]\nzoom = 900\n[view]\nall_day_sort = \"color\"\n").unwrap();
+        assert_eq!(odd.ui.zoom, 160);
+        assert_eq!(odd.view.all_day_sort, "title");
+        let set = parse("[ui]\nzoom = 120\n[view]\nall_day_sort = \"created\"\n").unwrap();
+        assert_eq!(set.ui.zoom, 120);
+        assert_eq!(set.view.all_day_sort, "created");
     }
 
     #[test]

@@ -211,6 +211,22 @@ export class MonthView {
         e.preventDefault();
         let moved = false;
         let over: HTMLElement | null = cell;
+        // The event as it will sit on the day it is dragged to.
+        let preview: HTMLElement | null = null;
+        const source = [...grid.querySelectorAll<HTMLElement>(".chip[data-id]")].filter((n) => n.dataset.id === ev.id);
+        const place = (target: HTMLElement | null) => {
+          preview?.remove();
+          preview = null;
+          const away = !!target && target !== cell;
+          for (const n of source) n.classList.toggle("drag-source", away);
+          if (!away) return;
+          preview = chip(ev);
+          preview.classList.add("drag-preview");
+          delete preview.dataset.id;
+          // Below the day's bar lines, so it doesn't sit under a bar.
+          const slots = target.querySelectorAll(".slot");
+          (slots[slots.length - 1] ?? target.querySelector(".cell-num")!).after(preview);
+        };
         const move = (m: PointerEvent) => {
           if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < DRAG_THRESHOLD) return;
           if (!ev.writable) return;
@@ -221,6 +237,7 @@ export class MonthView {
             over?.classList.remove("drop-target");
             next?.classList.add("drop-target");
             over = next;
+            place(over);
           }
         };
         const up = () => {
@@ -233,7 +250,9 @@ export class MonthView {
             return;
           }
           const days = Number(over?.dataset.day) - Number(cell.dataset.day);
+          // The preview stays until the move is saved and the month drawn again.
           if (days) this.hooks.move(ev.id, shiftDays(ev.start, days), shiftDays(ev.end, days));
+          else place(null);
         };
         window.addEventListener("pointermove", move);
         window.addEventListener("pointerup", up);
@@ -243,6 +262,7 @@ export class MonthView {
         this.hooks.select(null);
         return;
       }
+      e.preventDefault();
       const day = addDays(this.period.first, Number(cell.dataset.day));
       const ghost = el("div", "chip allday ghost");
       ghost.style.setProperty("--cal", defaultColor());
@@ -250,7 +270,8 @@ export class MonthView {
       // Below the day's bar lines, so the ghost doesn't sit under a bar.
       const slots = cell.querySelectorAll(".slot");
       (slots[slots.length - 1] ?? cell.querySelector(".cell-num")!).after(ghost);
-      this.hooks.create(day.getTime(), addDays(day, 1).getTime(), true, ghost);
+      // On release: opened while the button is down, the sheet loses its title's focus to the click.
+      window.addEventListener("pointerup", () => this.hooks.create(day.getTime(), addDays(day, 1).getTime(), true, ghost), { once: true });
     });
   }
 }

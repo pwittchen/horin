@@ -119,7 +119,8 @@ pub async fn range(app: &AppHandle, first: &str, days: usize) -> Result<RangeVie
         .into_iter()
         .filter(|e| crate::cache::overlaps(e, start, end))
         .collect();
-    Ok(view(bounds, events))
+    let by_created = lock(&state(app).config).view.all_day_sort == "created";
+    Ok(view(bounds, events, by_created))
 }
 
 /// How many events touch each of `days` days from `first`: Year view's heat map. Up to 372
@@ -150,8 +151,17 @@ pub fn count_per_day(bounds: &[i64], events: &[Event]) -> Vec<u32> {
     out
 }
 
-/// Lays out `events` over the days of `bounds`. Pure.
-pub fn view(bounds: Vec<i64>, events: Vec<Event>) -> RangeView {
+/// Lays out `events` over the days of `bounds`. All-day events that start on the same day and
+/// last as long are ordered by title, or oldest first with `by_created`. Pure.
+pub fn view(bounds: Vec<i64>, events: Vec<Event>, by_created: bool) -> RangeView {
+    let mut lane: Vec<&Event> = events.iter().filter(|e| in_all_day_lane(e)).collect();
+    lane.sort_by_cached_key(|e| {
+        (
+            if by_created { e.created } else { 0 },
+            e.title.trim().to_lowercase(),
+            e.id.clone(),
+        )
+    });
     let days = bounds.len() - 1;
     let day_of = |ms: i64| {
         bounds
@@ -161,21 +171,20 @@ pub fn view(bounds: Vec<i64>, events: Vec<Event>) -> RangeView {
     };
     let mut items = vec![];
     let mut bar_items = vec![];
-    for e in &events {
-        if in_all_day_lane(e) {
-            let start_day = if e.start < bounds[0] {
-                0
-            } else {
-                day_of(e.start)
-            };
-            let end_day = if e.end > bounds[days] {
-                days
-            } else {
-                day_of((e.end - 1).max(e.start)) + 1
-            };
-            bar_items.push((e.id.clone(), start_day, end_day.max(start_day + 1)));
-            continue;
-        }
+    for e in lane {
+        let start_day = if e.start < bounds[0] {
+            0
+        } else {
+            day_of(e.start)
+        };
+        let end_day = if e.end > bounds[days] {
+            days
+        } else {
+            day_of((e.end - 1).max(e.start)) + 1
+        };
+        bar_items.push((e.id.clone(), start_day, end_day.max(start_day + 1)));
+    }
+    for e in events.iter().filter(|e| !in_all_day_lane(e)) {
         for day in 0..days {
             let (ds, de) = (bounds[day], bounds[day + 1]);
             if (e.end <= ds || e.start >= de) && (e.start != e.end || e.start < ds || e.start >= de)
@@ -388,6 +397,7 @@ mod tests {
                 ev("allday", DAY, 3 * DAY, true),
                 ev("long", -DAY, DAY + h, false),
             ],
+            false,
         );
         let blocks: Vec<_> = v.blocks.iter().map(|b| (b.id.as_str(), b.day)).collect();
         assert!(blocks.contains(&("timed", 0)));
@@ -402,6 +412,29 @@ mod tests {
         assert_eq!(bar("allday"), Some((1, 3)));
         assert_eq!(bar("long"), Some((0, 2)));
         assert_eq!(bar("timed"), None);
+    }
+
+    #[test]
+    fn all_day_events_are_ordered_by_title_or_creation() {
+        let bounds: Vec<i64> = (0..=1).map(|i| i * DAY).collect();
+        let named = |id: &str, title: &str, created: i64| {
+            let mut e = ev(id, 0, DAY, true);
+            e.title = title.into();
+            e.created = created;
+            e
+        };
+        let events = vec![
+            named("1", "trash", 30),
+            named("2", "Birthday", 20),
+            named("3", "Zoo", 10),
+        ];
+        let order = |by_created: bool| {
+            let mut bars = view(bounds.clone(), events.clone(), by_created).bars;
+            bars.sort_by_key(|b| b.row);
+            bars.into_iter().map(|b| b.id).collect::<Vec<_>>()
+        };
+        assert_eq!(order(false), ["2", "1", "3"]);
+        assert_eq!(order(true), ["3", "2", "1"]);
     }
 
     #[test]

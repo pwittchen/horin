@@ -8,7 +8,7 @@ import { Dropdown, type DropdownOption } from "./dropdown";
 import { icons } from "./icons";
 import { el, state, writableCalendars } from "./state";
 import { effectiveMode, isLegacyTheme } from "./theme";
-import { formatTime } from "./time";
+import { addDays, formatDay, formatTime, sameDay } from "./time";
 import { maskToken, mcpActivityText } from "./mcp";
 
 export interface SettingsCallbacks {
@@ -17,6 +17,8 @@ export interface SettingsCallbacks {
   /** A control changed: `edit` updates a copy of the config, which is then saved and applied. */
   change: (edit: (cfg: Config) => void) => void;
   checkUpdates: () => void;
+  /** Shows a sample event alert through Notification Center. */
+  testAlert: () => void;
   /** Location access was just granted: fetch the weather again. */
   locationAllowed: () => void;
   toast: (text: string) => void;
@@ -48,6 +50,12 @@ interface NumberSpec {
   step: number;
 }
 
+/** The sizes of `[ui] zoom`, in percent; `⌘+` / `⌘-` step through them. */
+export const ZOOM = { min: 70, max: 160, step: 10 };
+
+/** The quick choices beside the default duration, in minutes. */
+const QUICK_DURATIONS = [15, 30, 60];
+
 export class Settings {
   private syncs: (() => void)[] = [];
   private dropdowns: Dropdown[] = [];
@@ -55,6 +63,10 @@ export class Settings {
   private themes: string[] = [];
   /** Reloads the MCP tab's status in place (keeps the token shown or hidden). */
   private mcpReload: (() => Promise<void>) | null = null;
+  /** Reloads the General tab's update status in place. */
+  private updatesReload: (() => Promise<void>) | null = null;
+  /** The config before anything is changed: what "Reset to default" goes back to. */
+  private defaults: Config | null = null;
   /** The panel glides to its new height when the content changes (a tab switch, accounts or
    *  MCP status loading in) instead of jumping, as in zora; it stays centered in the scrim. */
   private readonly panel: HTMLElement;
@@ -92,9 +104,11 @@ export class Settings {
     this.height = null;
   }
 
-  /** Opens the panel, on `tab` when given (e.g. "MCP"). */
-  show(themes: string[], tab?: string): void {
+  /** Opens the panel, on `tab` when given (e.g. "MCP"). `defaults` is the untouched config;
+   *  without it no setting offers a reset. */
+  show(themes: string[], tab?: string, defaults: Config | null = null): void {
     this.themes = themes;
+    this.defaults = defaults;
     if (tab) this.tab = Math.max(0, TABS.findIndex(([n]) => n === tab));
     this.draw();
     this.root.hidden = false;
@@ -110,6 +124,7 @@ export class Settings {
   refresh(tab: string): void {
     if (!this.open || TABS[this.tab][0] !== tab) return;
     if (tab === "MCP" && this.mcpReload) void this.mcpReload();
+    else if (tab === "General" && this.updatesReload) void this.updatesReload();
     else this.draw();
   }
 
@@ -118,6 +133,7 @@ export class Settings {
     this.syncs = [];
     this.dropdowns = [];
     this.mcpReload = null;
+    this.updatesReload = null;
     const tabs = el("div", "settings-tabs");
     tabs.setAttribute("role", "tablist");
     TABS.forEach(([name, icon], i) => {
@@ -192,6 +208,22 @@ export class Settings {
     const updates = el("button", "btn small", "Check Now…");
     updates.type = "button";
     updates.addEventListener("click", () => this.cb.checkUpdates());
+    // When horin last checked and what it found, beside the button.
+    const status = el("span", "status-line", "…");
+    const load = async () => {
+      try {
+        const s = await api.updateStatus();
+        status.className = `status-line ${s.last_checked === null || s.available ? "" : "on"}`;
+        status.textContent = updateStatusText(s.last_checked, s.available, state.now);
+      } catch (e) {
+        status.className = "status-line error";
+        status.textContent = message(e);
+      }
+    };
+    this.updatesReload = load;
+    void load();
+    const updatesBox = el("span", "token-row");
+    updatesBox.append(status, updates);
     return [
       this.toggle("Show in Dock", (c) => c.app.show_in_dock, (c, v) => (c.app.show_in_dock = v)),
       this.toggle("Launch at login", (c) => c.app.launch_at_login, (c, v) => (c.app.launch_at_login = v)),
@@ -206,7 +238,7 @@ export class Settings {
         (c) => c.updates.check_automatically,
         (c, v) => (c.updates.check_automatically = v),
       ),
-      settingsRow("Updates", updates),
+      settingsRow("Updates", updatesBox),
       this.fileNote(),
     ];
   }
@@ -231,6 +263,12 @@ export class Settings {
         ],
         (c) => effectiveMode(c.ui.theme, c.ui.mode),
         (c, v) => (c.ui.mode = v as Config["ui"]["mode"]),
+      ),
+      this.select(
+        "Text size",
+        range(ZOOM.min, ZOOM.max, ZOOM.step).map((z) => [String(z), z === 100 ? "100% (default)" : `${z}%`]),
+        (c) => String(c.ui.zoom),
+        (c, v) => (c.ui.zoom = Number(v)),
       ),
       this.toggle("Transparency", (c) => c.ui.transparency, (c, v) => (c.ui.transparency = v)),
       this.toggle("Show sidebar", (c) => c.ui.sidebar_visible, (c, v) => (c.ui.sidebar_visible = v)),
@@ -353,6 +391,15 @@ export class Settings {
         (c, v) => (c.view.week_step = v as Config["view"]["week_step"]),
       ),
       this.toggle("Always expand the all-day area", (c) => c.view.expand_all_day, (c, v) => (c.view.expand_all_day = v)),
+      this.select(
+        "Sort all-day events",
+        [
+          ["title", "Alphabetically"],
+          ["created", "By creation date"],
+        ],
+        (c) => c.view.all_day_sort,
+        (c, v) => (c.view.all_day_sort = v as Config["view"]["all_day_sort"]),
+      ),
       this.toggle("Show weekends", (c) => c.view.show_weekends, (c, v) => (c.view.show_weekends = v)),
       this.toggle("Show week numbers", (c) => c.view.show_week_numbers, (c, v) => (c.view.show_week_numbers = v)),
       this.toggle("Show declined events", (c) => c.view.show_declined, (c, v) => (c.view.show_declined = v)),
@@ -365,10 +412,10 @@ export class Settings {
         (v) => !v || validZone(v),
       ),
       ...(cals.length
-        ? [this.select("Default calendar", cals, (c) => c.calendars.default || (cals[0]?.[0] ?? ""), (c, v) => (c.calendars.default = v))]
+        ? [this.select("Default calendar", cals, (c) => c.calendars.default || (cals[0]?.[0] ?? ""), (c, v) => (c.calendars.default = v), false)]
         : []),
-      this.number("Default duration (min)", { min: 5, max: 480, step: 5 }, (c) => c.events.default_duration, (c, v) => (c.events.default_duration = v)),
-      this.select("Default alert", DEFAULT_ALERT_CHOICES, (c) => String(c.events.default_alert), (c, v) => (c.events.default_alert = Number(v))),
+      this.duration(),
+      this.defaultAlert(),
       this.toggle("Show notifications for event alerts", (c) => c.notifications.enabled, (c, v) => (c.notifications.enabled = v)),
       this.select(
         "Snap to",
@@ -639,7 +686,54 @@ export class Settings {
     return row;
   }
 
+  /** The default duration: a field for any length, with quick buttons for the usual ones. */
+  private duration(): HTMLElement {
+    const row = this.number("Default duration (min)", { min: 5, max: 480, step: 5 }, (c) => c.events.default_duration, (c, v) => (c.events.default_duration = v));
+    const quick = el("span", "segmented");
+    quick.setAttribute("role", "group");
+    quick.setAttribute("aria-label", "Default duration");
+    for (const minutes of QUICK_DURATIONS) {
+      const b = el("button", "", String(minutes));
+      b.type = "button";
+      b.title = `${minutes} minutes`;
+      b.addEventListener("click", () => this.cb.change((c) => (c.events.default_duration = minutes)));
+      this.syncs.push(() => b.setAttribute("aria-pressed", String(this.cfg.events.default_duration === minutes)));
+      quick.append(b);
+    }
+    row.querySelector("input")!.before(quick);
+    return row;
+  }
+
+  /** The default alert, with a button that shows a sample of it. */
+  private defaultAlert(): HTMLElement {
+    const row = this.select("Default alert", DEFAULT_ALERT_CHOICES, (c) => String(c.events.default_alert), (c, v) => (c.events.default_alert = Number(v)));
+    row.querySelector(".settings-control")!.append(button("Send Test Alert", () => this.cb.testAlert()));
+    return row;
+  }
+
   // ---- controls ----
+
+  /** A setting's row. With `get` and `set` it has a "Reset to default" button, shown while the
+   *  value differs from the default. */
+  private row<T>(label: string, control: HTMLElement, get?: (c: Config) => T, set?: (c: Config, v: T) => void): HTMLElement {
+    const row = settingsRow(label, control);
+    const defaults = this.defaults;
+    if (!defaults || !get || !set) return row;
+    const reset = el("button", "icon-btn settings-reset");
+    reset.type = "button";
+    reset.innerHTML = icons.reset;
+    reset.title = "Reset to default";
+    reset.setAttribute("aria-label", `Reset ${label} to default`);
+    reset.addEventListener("click", () => this.cb.change((c) => set(c, structuredClone(get(defaults)))));
+    // Hidden, not removed, so the control doesn't move when it comes and goes.
+    this.syncs.push(() => {
+      const changed = JSON.stringify(get(this.cfg)) !== JSON.stringify(get(defaults));
+      reset.style.visibility = changed ? "" : "hidden";
+      reset.disabled = !changed;
+    });
+    control.before(reset);
+    return row;
+  }
 
   private fileNote(): HTMLElement {
     const file = el("div", "settings-file");
@@ -655,14 +749,15 @@ export class Settings {
     input.type = "checkbox";
     input.addEventListener("change", () => this.cb.change((c) => set(c, input.checked)));
     this.syncs.push(() => (input.checked = get(this.cfg)));
-    return settingsRow(label, input);
+    return this.row(label, input, get, set);
   }
 
-  private select(label: string, options: DropdownOption[], get: (c: Config) => string, set: (c: Config, v: string) => void): HTMLElement {
+  /** `resettable = false` for a choice whose default isn't one of the options. */
+  private select(label: string, options: DropdownOption[], get: (c: Config) => string, set: (c: Config, v: string) => void, resettable = true): HTMLElement {
     const dd = new Dropdown(options, (v) => this.cb.change((c) => set(c, v)));
     this.dropdowns.push(dd);
     this.syncs.push(() => (dd.value = get(this.cfg)));
-    return settingsRow(label, dd.el);
+    return resettable ? this.row(label, dd.el, get, set) : settingsRow(label, dd.el);
   }
 
   private number(label: string, spec: NumberSpec, get: (c: Config) => number, set: (c: Config, v: number) => void): HTMLElement {
@@ -684,7 +779,7 @@ export class Settings {
     this.syncs.push(() => {
       if (document.activeElement !== input) input.value = String(get(this.cfg));
     });
-    return settingsRow(label, input);
+    return this.row(label, input, get, set);
   }
 
   private text(
@@ -713,7 +808,7 @@ export class Settings {
     this.syncs.push(() => {
       if (document.activeElement !== input) input.value = get(this.cfg);
     });
-    return settingsRow(label, input);
+    return this.row(label, input, get, set);
   }
 
   /** A multi-choice list of calendars; none chosen means the visible ones. */
@@ -736,14 +831,31 @@ export class Settings {
       const ids = get(this.cfg);
       dd.el.textContent = ids.length === 0 ? "Visible calendars" : ids.length === 1 ? (state.calendars.get(ids[0])?.title ?? "1 calendar") : `${ids.length} calendars`;
     });
-    return settingsRow(label, dd.el);
+    return this.row(label, dd.el, get, set);
   }
 }
 
 function settingsRow(label: string, control: HTMLElement): HTMLElement {
   const row = el("div", "settings-row");
-  row.append(el("label", "", label), control);
+  const box = el("span", "settings-control");
+  box.append(control);
+  row.append(el("label", "", label), box);
   return row;
+}
+
+function range(from: number, to: number, step: number): number[] {
+  const out: number[] = [];
+  for (let v = from; v <= to; v += step) out.push(v);
+  return out;
+}
+
+/** "Up to date · checked today at 14:05", "horin 0.6.0 is available · checked Mon, Dec 7 at
+ *  9:00", or "Not checked yet". */
+export function updateStatusText(lastChecked: number | null, available: string | null, now: number): string {
+  if (lastChecked === null) return "Not checked yet";
+  const day = sameDay(lastChecked, now) ? "today" : sameDay(lastChecked, addDays(new Date(now), -1)) ? "yesterday" : formatDay(lastChecked);
+  const found = available ? `horin ${available} is available` : "Up to date";
+  return `${found} · checked ${day} at ${formatTime(lastChecked)}`;
 }
 
 const LOCATION_TEXT: Record<LocationAccess, [text: string, cls: string]> = {

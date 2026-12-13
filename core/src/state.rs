@@ -147,6 +147,9 @@ pub fn apply(app: &AppHandle, old: &Config, new: &Config) {
     {
         crate::menubar::refresh(app);
     }
+    if old.ui.zoom != new.ui.zoom {
+        crate::windows::apply_zoom(app);
+    }
     if old.view.date_format != new.view.date_format {
         // Repeat summaries spell a date out: drop the events read with the old format.
         crate::clock::set_date_style(crate::clock::DateStyle::from_config(&new.view.date_format));

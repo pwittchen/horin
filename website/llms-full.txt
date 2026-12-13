@@ -93,7 +93,8 @@ in the background when needed, because macOS gives Calendar access to horin, not
 - Command palette / search: ⌘K
 - Toggle sidebar: ⌘\ ; toggle details panel: ⌘⌥\
 - Refresh: ⌘R
-- Zoom grid in / out / reset: ⌘+ / ⌘- / ⌘0
+- Text size bigger / smaller / reset: ⌘+ / ⌘- / ⌘0
+- Taller / shorter hours in the grid: ⌘⌥+ / ⌘⌥-
 - Join meeting: ⌘J
 - Delete selected event: ⌫
 - Undo / redo: ⌘Z / ⌘⇧Z

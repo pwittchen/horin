@@ -74,6 +74,7 @@ fn main() {
             if let Some(window) = app.get_webview_window(windows::MAIN) {
                 windows::restore_geometry(&window, &handle);
                 windows::set_window_opaque(&window, false);
+                windows::apply_zoom(&handle);
                 if !background {
                     window.show()?;
                 }
@@ -162,6 +163,9 @@ fn main() {
             commands::get_changelog,
             commands::mark_changelog_seen,
             commands::restart_app,
+            commands::default_config,
+            commands::test_notification,
+            commands::update_status,
             control::cli_status,
             control::install_cli,
             control::uninstall_cli,

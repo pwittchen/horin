@@ -43,7 +43,17 @@ pub fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
         .ok()?;
     restore_geometry(&window, app);
     set_window_opaque(&window, false);
+    apply_zoom(app);
     Some(window)
+}
+
+/// Sizes the main window's whole interface as `[ui] zoom` says (the web view's page zoom, as
+/// `⌘+` / `⌘-` do in a browser).
+pub fn apply_zoom(app: &AppHandle) {
+    let zoom = lock(&app.state::<AppState>().config).ui.zoom;
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.set_zoom(f64::from(zoom) / 100.0);
+    }
 }
 
 /// Shows and focuses the main window, then hands it `request` (queued until its frontend is

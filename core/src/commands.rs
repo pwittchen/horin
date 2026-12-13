@@ -641,6 +641,24 @@ pub fn mark_changelog_seen(state: State<'_, AppState>, version: String) {
     state.save_config();
 }
 
+/// When horin last checked for updates and whether a newer version is out.
+#[tauri::command]
+pub fn update_status(app: AppHandle) -> crate::update::Status {
+    crate::update::status(&app)
+}
+
+/// The config as it is before anything is changed, for Settings' "reset to default".
+#[tauri::command]
+pub fn default_config() -> Config {
+    Config::default()
+}
+
+/// Shows a sample event alert through Notification Center.
+#[tauri::command]
+pub fn test_notification(app: AppHandle) {
+    crate::notify::test(&app);
+}
+
 #[tauri::command]
 pub fn restart_app(app: AppHandle, state: State<'_, AppState>) {
     state.save_config();

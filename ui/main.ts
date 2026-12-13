@@ -26,7 +26,7 @@ import { MiniMonth } from "./minimonth";
 import { Palette, type PaletteItem } from "./palette";
 import { Segmented } from "./segmented";
 import { mcpActive, mcpActivityText } from "./mcp";
-import { STYLES, Settings } from "./settings";
+import { STYLES, Settings, ZOOM } from "./settings";
 import { Clocks } from "./clocks";
 import { Weather } from "./weather";
 import { DETAILS_SIZE, resizable, Sidebar, SIDEBAR_SIZE } from "./sidebar";
@@ -170,9 +170,12 @@ async function loadTheme(name: string): Promise<void> {
 const gridHooks: GridHooks = {
   select: (id) => select(id),
   create: (start, end, allDay, ghost) => startCreate(start, end, allDay, ghost),
-  move: (id, start, end) => {
+  move: (id, start, end, allDay) => {
     const e = state.events.get(id);
-    if (e) void updateEvent(e, { start, end });
+    if (!e) return;
+    // Turned all-day, an alert moves to the all-day default, as the All-day switch does.
+    if (allDay) void updateEvent(e, { start, end, all_day: true, ...(e.alarms.length ? { alerts: [-540] } : {}) });
+    else void updateEvent(e, { start, end });
   },
   context: (id) => eventMenu(id),
   openDay: (day) => {
@@ -715,6 +718,7 @@ function idleView(): HTMLElement[] {
     ["Day · Week · Month · Year", ["D", "W", "M", "Y"]],
     ["Previous · next", ["K", "J"]],
     [state.cfg.view.week_step === "day" ? "Week view: by a week" : "Week view: by a day", ["⇧", "K", "J"]],
+    ["Text size", ["⌘", "+", "−"]],
     ["Toggle sidebar", ["⌘", "\\"]],
     ["Toggle right pane", ["⌘", "⌥", "\\"]],
     ["Join meeting", ["⌘", "J"]],
@@ -770,6 +774,11 @@ const settings = new Settings($("settings"), $("settings-body"), {
     void api.setConfig(next).catch((e) => toast(message(e)));
   },
   checkUpdates: () => void checkForUpdates(),
+  testAlert: () =>
+    void api.testNotification().then(
+      () => toast("Test alert sent. Nothing shown? Allow horin in System Settings → Notifications."),
+      (e) => toast(message(e)),
+    ),
   locationAllowed: () => void weather.refresh(),
   toast,
   installCli,
@@ -789,9 +798,13 @@ const about = new About($("about"), $("about-body"), $("about-close"), {
   },
 });
 
+/** The config before anything is changed, for the settings' "Reset to default". */
+let defaultConfig: Config | null = null;
+
 async function openSettings(tab?: string): Promise<void> {
   const themes = await api.listThemes().catch(() => []);
-  settings.show(themes, tab);
+  defaultConfig ??= await api.defaultConfig().catch(() => null);
+  settings.show(themes, tab, defaultConfig);
 }
 
 async function checkForUpdates(): Promise<void> {
@@ -811,6 +824,9 @@ function commandItems(): PaletteItem[] {
     ["view-week", "Week View", "W"],
     ["view-month", "Month View", "M"],
     ["view-year", "Year View", "Y"],
+    ["text-bigger", "Make Text Bigger", "⌘+"],
+    ["text-smaller", "Make Text Smaller", "⌘-"],
+    ["text-reset", "Actual Text Size", "⌘0"],
     ["sidebar", "Toggle Sidebar", "⌘\\"],
     ["details", "Toggle Details", "⌘⌥\\"],
     ["add-time-zone", "Add Time Zone…"],
@@ -1078,6 +1094,15 @@ function command(id: string): void {
       if (e) void duplicate(e);
       break;
     }
+    case "text-bigger":
+      textSize(ZOOM.step);
+      break;
+    case "text-smaller":
+      textSize(-ZOOM.step);
+      break;
+    case "text-reset":
+      textSize(0);
+      break;
     case "zoom-in":
       zoom(8);
       break;
@@ -1120,6 +1145,17 @@ async function installCli(): Promise<void> {
 
 async function uninstallCli(): Promise<void> {
   await api.uninstallCli().then(toast, (e) => toast(message(e)));
+}
+
+// ---- text size ----
+
+/** Makes the whole interface bigger or smaller (`[ui] zoom`); 0 goes back to 100%. */
+function textSize(by: number): void {
+  const current = state.cfg.ui.zoom;
+  const next = by === 0 ? 100 : Math.max(ZOOM.min, Math.min(ZOOM.max, current + by));
+  if (next === current) return;
+  settings_change((c) => (c.ui.zoom = next));
+  toast(`Text size ${next}%`, true);
 }
 
 // ---- zoom ----
@@ -1328,7 +1364,7 @@ function applyConfig(cfg: Config, previous: Config | null): void {
     clearCache();
     void loadAccounts();
   }
-  if (changed((c) => [c.view.first_day_of_week, c.view.time_format, c.view.date_format, c.view.show_weekends, c.view.show_week_numbers, c.view.secondary_timezone])) {
+  if (changed((c) => [c.view.first_day_of_week, c.view.time_format, c.view.date_format, c.view.show_weekends, c.view.show_week_numbers, c.view.secondary_timezone, c.view.all_day_sort])) {
     clearCache();
   }
   // The week starts where the settings put it again, and the all-day lane follows its setting.
@@ -1541,6 +1577,7 @@ async function boot(): Promise<void> {
     on<string>("toast", toast),
     on<string>("notice", toast),
     on<UpdateChecked>("update://checked", (c) => void showUpdateChecked(c)),
+    on<null>("update://status", () => settings.refresh("General")),
     on<UpdateFailed>("update://failed", (f) => void showUpdateFailed(f)),
     on<string>("update://installed", async (version) => {
       const restart = await confirm("Update installed", `horin ${version} is installed. Restart now to use it?`, "Restart");

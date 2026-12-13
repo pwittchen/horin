@@ -78,6 +78,16 @@ export class CreatePopover {
     syncAllDay();
 
     startDate.placeholder = endDate.placeholder = datePlaceholder();
+    // The weekday of each date, beside its field ("Sun" before 13.12.2026).
+    const startDow = el("span", "create-dow");
+    const endDow = el("span", "create-dow");
+    const syncDows = () => {
+      startDow.textContent = dow(startDate.value);
+      endDow.textContent = dow(endDate.value);
+    };
+    syncDows();
+    startDate.addEventListener("input", syncDows);
+    endDate.addEventListener("input", syncDows);
     // What is wrong with the fields, shown in place of the hint at the bottom; nothing is
     // saved while there is any.
     const HINT = "⌘↵ to save · Esc to cancel";
@@ -121,6 +131,7 @@ export class CreatePopover {
       const e = s + duration;
       endDate.value = dateInput(allDayBox.checked ? Math.max(s, e - DAY_MS) : e);
       if (!allDayBox.checked) endTime.value = formatTime(e);
+      syncDows();
     };
     const endChanged = () => {
       const s = readStart();
@@ -129,6 +140,7 @@ export class CreatePopover {
       endDate.value = dateInput(allDayBox.checked ? e - 1 : e);
       if (!allDayBox.checked) endTime.value = formatTime(e);
       if (s !== null && e > s) duration = e - s;
+      syncDows();
     };
     startDate.addEventListener("change", startChanged);
     startTime.addEventListener("change", startChanged);
@@ -143,9 +155,9 @@ export class CreatePopover {
     });
 
     const startRow = el("div", "create-inline");
-    startRow.append(startDate, startTime, allDayLabel);
+    startRow.append(startDow, startDate, startTime, allDayLabel);
     const endRow = el("div", "create-inline");
-    endRow.append(endDate, endTime);
+    endRow.append(endDow, endDate, endTime);
 
     // ---- calendar ----
     const cals = writableCalendars();
@@ -183,6 +195,7 @@ export class CreatePopover {
         ["daily", "Daily"],
         ["weekdays", "Every weekday"],
         ["weekly", `Weekly on ${weekdayShort(new Date(start))}`],
+        ["biweekly", `Every 2 weeks on ${weekdayShort(new Date(start))}`],
         ["monthly", "Monthly"],
         ["yearly", "Yearly"],
       ],
@@ -321,6 +334,12 @@ export class CreatePopover {
     this.previousFocus?.focus?.();
     this.hooks.closed(saving);
   }
+}
+
+/** The weekday of the date typed into a date field; empty while it isn't a date. */
+function dow(value: string): string {
+  const day = readDateField(value).date;
+  return day ? weekdayShort(day) : "";
 }
 
 function input(className: string, value: string): HTMLInputElement {

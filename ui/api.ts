@@ -12,7 +12,7 @@ export type Access = "not-determined" | "denied" | "restricted" | "write-only" |
 
 export interface Config {
   app: { show_in_dock: boolean; launch_at_login: boolean; global_shortcut: string; keep_window_alive: boolean };
-  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; details_width: number; show_upcoming: boolean; group_upcoming: boolean; upcoming_side: "left" | "right"; calendars_side: "left" | "right"; today_style: "rounded" | "circle"; time_zones: string[]; show_weather: boolean; weather_unit: WeatherUnit | "system"; transparency: boolean };
+  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; details_width: number; show_upcoming: boolean; group_upcoming: boolean; upcoming_side: "left" | "right"; calendars_side: "left" | "right"; today_style: "rounded" | "circle"; time_zones: string[]; show_weather: boolean; weather_unit: WeatherUnit | "system"; transparency: boolean; zoom: number };
   view: {
     default_view: View;
     first_day_of_week: "system" | "monday" | "sunday" | "saturday";
@@ -24,6 +24,7 @@ export interface Config {
     week_layout: "week" | "centered";
     week_step: "week" | "day";
     expand_all_day: boolean;
+    all_day_sort: "title" | "created";
     day_start_hour: number;
     hour_height: number;
     secondary_timezone: string;
@@ -43,7 +44,7 @@ export interface Config {
   window: { width: number; height: number; x: number; y: number };
   updates: { check_automatically: boolean };
   notifications: { enabled: boolean };
-  session: { last_view?: string; last_date?: string; skipped_version?: string; last_seen_version?: string };
+  session: { last_view?: string; last_date?: string; skipped_version?: string; last_seen_version?: string; last_update_check?: number; latest_version?: string };
 }
 
 export interface ThemeFile {
@@ -80,7 +81,7 @@ export interface Participant {
 }
 
 export interface Repeat {
-  freq: "never" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly";
+  freq: "never" | "daily" | "weekdays" | "weekly" | "biweekly" | "monthly" | "yearly";
   until?: number | null;
 }
 
@@ -111,6 +112,8 @@ export interface CalEvent {
   alarms: number[];
   conference: string | null;
   time_zone: string;
+  /** When the event was created (ms); 0 when unknown. */
+  created: number;
 }
 
 /** A place suggested for a location field (name, and its address unless the name is one). */
@@ -262,6 +265,14 @@ export interface ChangelogEntry {
   published_at: string;
 }
 
+/** When horin last checked for updates and what it found (`update_status` command). */
+export interface UpdateStatus {
+  last_checked: number | null;
+  /** The newer version that check found, if any. */
+  available: string | null;
+  current: string;
+}
+
 export const api = {
   boot: () => invoke<Boot>("boot"),
   takePending: () => invoke<MainRequest[]>("take_pending"),
@@ -320,6 +331,9 @@ export const api = {
   getChangelog: () => invoke<ChangelogEntry[]>("get_changelog"),
   markChangelogSeen: (version: string) => invoke<void>("mark_changelog_seen", { version }),
   restartApp: () => invoke<void>("restart_app"),
+  updateStatus: () => invoke<UpdateStatus>("update_status"),
+  defaultConfig: () => invoke<Config>("default_config"),
+  testNotification: () => invoke<void>("test_notification"),
 };
 
 /** Listens to a backend event; returns the function that stops listening. */

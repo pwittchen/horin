@@ -3526,3 +3526,55 @@ html.mb body {
   font-size: 11px;
   color: var(--text-muted);
 }
+
+/* ---- 0.6: drag previews, weekday beside a date, settings extras ---- */
+
+/* An all-day bar being dragged lies over the bars of the day it passes. */
+.bar.dragging {
+  z-index: 6;
+  box-shadow: var(--shadow);
+  opacity: 0.95;
+}
+
+/* Month view: the event where it will land, and faded where it came from. */
+.chip.drag-preview {
+  position: relative;
+  z-index: 6;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.chip.drag-source {
+  opacity: 0.35;
+}
+
+/* The weekday before a date field of the new-event sheet. */
+.create-dow {
+  flex: none;
+  min-width: 30px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.settings-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.settings-reset {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--text-muted);
+}
+
+.settings-reset:hover {
+  color: var(--text);
+}
+
+.settings-control .segmented button {
+  padding: 0 9px;
+}

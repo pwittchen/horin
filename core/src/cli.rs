@@ -48,7 +48,7 @@ Event options
       --notes <text | ->         Notes (`-` reads them from stdin)
       --url <url>                URL
       --alert <minutes | none>   An alert before the start (repeatable)
-      --repeat <rule>            never, daily, weekdays, weekly, monthly or yearly
+      --repeat <rule>            never, daily, weekdays, weekly, biweekly, monthly or yearly
       --until <day>              Last day of the series
       --free, --busy             Show as free / busy
 
@@ -761,9 +761,13 @@ fn event_options(ctx: &mut Ctx, a: &Args, args: &mut Value) -> Result<(), Fail> 
     }
     if let Some(r) = a.value("--repeat") {
         let r = r.to_lowercase();
-        if !["never", "daily", "weekdays", "weekly", "monthly", "yearly"].contains(&r.as_str()) {
+        if ![
+            "never", "daily", "weekdays", "weekly", "biweekly", "monthly", "yearly",
+        ]
+        .contains(&r.as_str())
+        {
             return Err(usage(format!(
-                "--repeat is never, daily, weekdays, weekly, monthly or yearly, not {r}"
+                "--repeat is never, daily, weekdays, weekly, biweekly, monthly or yearly, not {r}"
             )));
         }
         args["repeat"] = json!(r);

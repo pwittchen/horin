@@ -25,8 +25,9 @@ export interface GridHooks {
   select: (id: string | null) => void;
   /** A new event was drawn or clicked; `ghost` is the block to anchor the popover to. */
   create: (start: number, end: number, allDay: boolean, ghost: HTMLElement) => void;
-  /** An event was dragged or resized to new times. */
-  move: (id: string, start: number, end: number) => void;
+  /** An event was dragged or resized to new times; `allDay` when a timed event was dropped
+   *  on the all-day lane (`start` and `end` are then that day's bounds). */
+  move: (id: string, start: number, end: number, allDay?: boolean) => void;
   /** Right-click on an event. */
   context: (id: string) => void;
   /** Double-click on a day header: Day view for that day. */
@@ -51,6 +52,9 @@ export class TimeGrid {
   /** The all-day lane as toggled by hand; null: as `[view] expand_all_day` says. */
   private laneToggled: boolean | null = null;
   private nowLines: HTMLElement[] = [];
+  /** The all-day lane and how many rows it shows, for a timed event dragged onto it. */
+  private lane: HTMLElement | null = null;
+  private laneRows = 0;
   /** Keeps the rows above the grid as wide as the grid when its scroll bar takes room. */
   private readonly scrollbar = new ResizeObserver(() => this.fitScrollbar());
 
@@ -192,6 +196,8 @@ export class TimeGrid {
     if (!gutter.childElementCount) gutter.textContent = "all-day";
     const shownRows = this.laneExpanded ? rows : Math.min(rows, LANE_ROWS);
     body.style.height = `${Math.max(1, shownRows) * BAR_HEIGHT + 4}px`;
+    this.lane = body;
+    this.laneRows = shownRows;
     lane.append(gutter, body);
     this.laneEvents(body);
     return lane;
@@ -225,6 +231,8 @@ export class TimeGrid {
           if (!ev.writable) return;
           moved = true;
           document.body.classList.add("dragging");
+          // Above the other bars, so it shows on a day that has one in the same row.
+          bar.classList.add("dragging");
           delta = colAt(m.clientX) - startCol;
           bar.style.left = `${left + delta * colWidth}px`;
         };
@@ -251,6 +259,7 @@ export class TimeGrid {
         this.hooks.select(null);
         return;
       }
+      e.preventDefault();
       const day = addDays(this.period.first, this.period.shown[startCol]);
       const ghost = el("div", "bar ghost");
       ghost.style.setProperty("--cal", defaultColor());
@@ -259,7 +268,9 @@ export class TimeGrid {
       ghost.style.top = "2px";
       ghost.textContent = "New event";
       body.append(ghost);
-      this.hooks.create(day.getTime(), addDays(day, 1).getTime(), true, ghost);
+      // On release, like a click on the time grid: a sheet opened while the button is still
+      // down loses the focus of its title field to the click.
+      window.addEventListener("pointerup", () => this.hooks.create(day.getTime(), addDays(day, 1).getTime(), true, ghost), { once: true });
     });
     body.addEventListener("contextmenu", (e) => {
       const bar = (e.target as HTMLElement).closest<HTMLElement>(".bar");
@@ -490,6 +501,19 @@ export class TimeGrid {
     let start = ev.start;
     let end = ev.end;
     const time = node.querySelector<HTMLElement>(".time");
+    // Dragged above the grid, a timed event lands in the all-day lane: a bar shows where.
+    const lane = mode === "move" && !ev.all_day ? this.lane : null;
+    const laneBottom = this.scroller.getBoundingClientRect().top;
+    const laneHeight = lane?.style.height ?? "";
+    const laneRow = this.laneRows;
+    let laneBar: HTMLElement | null = null;
+    const leaveLane = () => {
+      if (!laneBar || !lane) return;
+      laneBar.remove();
+      laneBar = null;
+      lane.style.height = laneHeight;
+      node.style.visibility = "";
+    };
     const move = (m: PointerEvent) => {
       if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < DRAG_THRESHOLD) return;
       if (!ev.writable) return;
@@ -505,6 +529,25 @@ export class TimeGrid {
         const col = g.colAt(m.clientX);
         const dayShift = this.period.shown[col] - startDay;
         const target = addDays(day, dayShift);
+        if (lane && m.clientY < laneBottom) {
+          if (!laneBar) {
+            laneBar = el("div", "bar dragging");
+            laneBar.style.setProperty("--cal", ev.color);
+            laneBar.append(titleNode(ev));
+            // In a row of its own under the lane's bars, which makes room for it.
+            laneBar.style.top = `${2 + laneRow * BAR_HEIGHT}px`;
+            lane.style.height = `${(laneRow + 1) * BAR_HEIGHT + 4}px`;
+            lane.append(laneBar);
+            node.style.visibility = "hidden";
+          }
+          const n = this.cols.length;
+          laneBar.style.left = `calc(${(col / n) * 100}% + 2px)`;
+          laneBar.style.width = `calc(${100 / n}% - 4px)`;
+          start = atMinutes(target, 0);
+          end = addDays(target, 1).getTime();
+          return;
+        }
+        leaveLane();
         start = atMinutes(target, s0 + delta);
         end = start + (ev.end - ev.start);
         if (node.parentElement !== this.cols[col]) this.cols[col].append(node);
@@ -530,6 +573,11 @@ export class TimeGrid {
       document.body.classList.remove("dragging", "resizing-event");
       if (!moved) {
         this.hooks.select(ev.id);
+        return;
+      }
+      if (laneBar) {
+        // The bar stays where it was dropped until the change is saved and drawn.
+        this.hooks.move(ev.id, start, end, true);
         return;
       }
       if (start === ev.start && end === ev.end) {

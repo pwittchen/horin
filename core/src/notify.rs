@@ -173,6 +173,36 @@ pub fn check(app: &AppHandle) {
     });
 }
 
+/// Shows a sample alert (Settings → Calendar → Send Test Alert), whether or not
+/// `[notifications] enabled` is on: it tells whether macOS lets horin's alerts through.
+pub fn test(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let (hour12, minutes) = {
+        let cfg = lock(&state.config);
+        (cfg.view.time_format == "12h", cfg.events.default_alert)
+    };
+    // An event as far ahead as the default alert comes before it, on a full minute.
+    let lead = minutes.max(0) * MINUTE;
+    let start = clock::now_ms().div_euclid(MINUTE) * MINUTE + lead;
+    let when = match minutes.max(0) {
+        0 => "Now".to_owned(),
+        m if m % (24 * 60) == 0 => format!("In {}", plural(m / (24 * 60), "day")),
+        m if m % 60 == 0 => format!("In {}", plural(m / 60, "hour")),
+        m => format!("In {}", plural(m, "minute")),
+    };
+    show(
+        app,
+        Note {
+            title: "Test alert".into(),
+            body: format!(
+                "{when} · {}–{}\nThis is how horin shows an event's alert.",
+                time(start, hour12),
+                time(start + 30 * MINUTE, hour12)
+            ),
+        },
+    );
+}
+
 /// Sent straight through `NSUserNotificationCenter`, with the app icon pinned, as in zora: the
 /// attributed app is Terminal in dev builds.
 #[cfg(target_os = "macos")]

@@ -122,15 +122,11 @@ pub struct Bar {
     pub row: usize,
 }
 
-/// Assigns rows in the all-day lane: longer bars first, each in the first row free for
-/// all its days.
+/// Assigns rows in the all-day lane: by first day, longer bars first, each in the first row
+/// free for all its days. Bars that start together and last as long keep the order of `items`.
 pub fn bars(items: &[(String, usize, usize)]) -> Vec<Bar> {
     let mut sorted: Vec<&(String, usize, usize)> = items.iter().collect();
-    sorted.sort_by(|a, b| {
-        a.1.cmp(&b.1)
-            .then((b.2 - b.1).cmp(&(a.2 - a.1)))
-            .then(a.0.cmp(&b.0))
-    });
+    sorted.sort_by(|a, b| a.1.cmp(&b.1).then((b.2 - b.1).cmp(&(a.2 - a.1))));
     let mut rows: Vec<Vec<(usize, usize)>> = vec![];
     let mut out = vec![];
     for (id, start, end) in sorted {
@@ -274,5 +270,12 @@ mod tests {
         assert_eq!(row("d"), 1);
         assert_eq!(row("b"), 2);
         assert_eq!(row("c"), 0);
+    }
+
+    #[test]
+    fn equal_bars_keep_the_given_order() {
+        let rows = bars(&[("z".into(), 0, 1), ("a".into(), 0, 1), ("m".into(), 0, 1)]);
+        let ids: Vec<_> = rows.iter().map(|b| (b.id.as_str(), b.row)).collect();
+        assert_eq!(ids, [("z", 0), ("a", 1), ("m", 2)]);
     }
 }

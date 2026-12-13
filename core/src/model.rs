@@ -80,6 +80,8 @@ pub struct Event {
     pub conference: Option<String>,
     /// IANA name of the event's time zone; empty for floating events.
     pub time_zone: String,
+    /// When the event was created (ms); 0 when the calendar doesn't say.
+    pub created: i64,
 }
 
 impl Event {
@@ -116,7 +118,7 @@ impl Event {
 /// Simple repeat rule horin can create (SPEC.md §8.1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Repeat {
-    /// `daily`, `weekdays`, `weekly`, `monthly`, `yearly`
+    /// `daily`, `weekdays`, `weekly`, `biweekly` (every two weeks), `monthly`, `yearly`
     pub freq: String,
     /// Last day the series may occur on (ms, local midnight), if it ends.
     #[serde(default)]
@@ -252,6 +254,7 @@ pub mod tests_support {
             alarms: vec![10],
             conference: None,
             time_zone: String::new(),
+            created: 0,
         }
     }
 }

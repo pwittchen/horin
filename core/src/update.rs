@@ -154,6 +154,7 @@ fn run_check(app: &AppHandle, manual: bool) -> Option<Checked> {
             return manual.then_some(Checked::Failed { error: e });
         }
     };
+    record_check(app, &release.version);
     if !is_newer(&release.version, &current) {
         return manual.then_some(Checked::UpToDate { current });
     }
@@ -171,6 +172,48 @@ fn run_check(app: &AppHandle, manual: bool) -> Option<Checked> {
         *offered = Some(release);
     }
     Some(Checked::Available { version, current })
+}
+
+/// Remembers that a check just got an answer and which release is the latest, for Settings →
+/// General (`status`), and tells the open windows (`update://status`).
+fn record_check(app: &AppHandle, latest: &str) {
+    let state = app.state::<AppState>();
+    if let Ok(mut cfg) = state.config.lock() {
+        cfg.session.last_update_check = Some(crate::clock::now_ms());
+        cfg.session.latest_version = Some(latest.to_owned());
+    }
+    state.save_config();
+    let _ = app.emit("update://status", ());
+}
+
+/// What Settings → General shows beside Check Now: when horin last checked and what it found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Status {
+    /// When the last check that got an answer ran (ms since the epoch); `None`: never.
+    pub last_checked: Option<i64>,
+    /// The release that check found, when it is newer than the running app.
+    pub available: Option<String>,
+    pub current: String,
+}
+
+pub fn status(app: &AppHandle) -> Status {
+    let current = app.package_info().version.to_string();
+    let (last_checked, latest) = app
+        .state::<AppState>()
+        .config
+        .lock()
+        .map(|c| {
+            (
+                c.session.last_update_check,
+                c.session.latest_version.clone(),
+            )
+        })
+        .unwrap_or_default();
+    Status {
+        last_checked,
+        available: latest.filter(|l| is_newer(l, &current)),
+        current,
+    }
 }
 
 /// The user's answer to the offered release: `"update"` installs it (blocking, so call it

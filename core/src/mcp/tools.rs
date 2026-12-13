@@ -85,7 +85,7 @@ fn all() -> Vec<Value> {
         "url": {"type": "string"},
         "alert_minutes": {"type": "integer", "description": "One alert this many minutes before the start; -1 for none"},
         "alerts_minutes": {"type": "array", "items": {"type": "integer"}, "description": "Alerts, each this many minutes before the start (negative: after it); [] for none. Replaces alert_minutes"},
-        "repeat": {"type": "string", "enum": ["never", "daily", "weekdays", "weekly", "monthly", "yearly"]},
+        "repeat": {"type": "string", "enum": ["never", "daily", "weekdays", "weekly", "biweekly", "monthly", "yearly"], "description": "biweekly: every two weeks"},
         "repeat_until": {"type": "string", "description": "Last day of the series, YYYY-MM-DD"},
         "availability": {"type": "string", "enum": ["busy", "free"]},
     });

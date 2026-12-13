@@ -99,7 +99,7 @@ Event options:
 | `--notes <text>` | notes; `--notes -` reads them from stdin |
 | `--url <url>` | URL |
 | `--alert <minutes>` | an alert this long before the start (`10`, `1h`); repeat it for more; `--alert none` removes them. New events get `[events] default_alert` |
-| `--repeat <rule>` | `never`, `daily`, `weekdays`, `weekly`, `monthly` or `yearly` |
+| `--repeat <rule>` | `never`, `daily`, `weekdays`, `weekly`, `biweekly` (every two weeks), `monthly` or `yearly` |
 | `--until <day>` | the last day of the series (with `--repeat`) |
 | `--free`, `--busy` | show as free or busy |
 

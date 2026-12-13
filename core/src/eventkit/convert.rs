@@ -237,6 +237,11 @@ fn repeat(event: &EKEvent) -> (Option<Repeat>, String) {
                         (days.len() <= 1).then_some("weekly"),
                         format!("Weekly on {on}"),
                     )
+                } else if interval == 2 {
+                    (
+                        (days.len() <= 1).then_some("biweekly"),
+                        format!("Every 2 weeks on {on}"),
+                    )
                 } else {
                     (None, format!("Every {interval} weeks on {on}"))
                 }
@@ -353,6 +358,7 @@ pub fn event(e: &EKEvent) -> Event {
                 .timeZone()
                 .map(|t| t.name().to_string())
                 .unwrap_or_default(),
+            created: e.creationDate().map_or(0, |d| ms(&d)),
         }
     }
 }
@@ -427,7 +433,7 @@ pub fn set_repeat(e: &EKEvent, repeat: Option<&Repeat>) {
                 EKRecurrenceRule::initRecurrenceWithFrequency_interval_end(
                     EKRecurrenceRule::alloc(),
                     frequency,
-                    1,
+                    if freq == "biweekly" { 2 } else { 1 },
                     end,
                 )
             }

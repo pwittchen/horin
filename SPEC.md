@@ -293,12 +293,17 @@ Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It
   than horin ever asks for.
 
 ### 6.2 Week view (default) and Day view
-- Time grid from 00:00 to 24:00. The hour height is configurable (default 48px; `⌘+` / `⌘-`
-  zoom between 32 and 96px). On open the grid scrolls so that the current time sits roughly a
+- Time grid from 00:00 to 24:00. The hour height is configurable (default 48px; `⌘⌥+` /
+  `⌘⌥-` change it between 32 and 96px). On open the grid scrolls so that the current time sits roughly a
   third of the way down. Going to a date in another week scrolls to `[view] day_start_hour`
   (default 8); moving with the arrows or a swipe keeps the scroll offset.
 - **All-day lane** above the grid: multi-day bars span days, up to 3 rows, then "+N more"
-  expands the lane. `[view] expand_all_day = true` shows every row from the start.
+  expands the lane. `[view] expand_all_day = true` shows every row from the start. Bars are
+  placed by first day, longer ones first; those that start together and last as long are in
+  alphabetical order, or oldest first with `[view] all_day_sort = "created"`.
+- A timed event dragged up onto the all-day lane becomes an all-day event of the day it is
+  dropped on (a bar in the lane shows where); its alert becomes the all-day default. An all-day
+  bar follows the pointer from day to day, above the other bars.
 - **Which days:** Week view shows the calendar week, or with `[view] week_layout = "centered"`
   the chosen day (today at first and after `T`) with three days on either side. `‹` / `›`,
   `J` / `K`, the arrow keys and a swipe move it by a week, or by a single day with
@@ -440,7 +445,8 @@ Entry points:
 - **Drag** on the time grid. A ghost block snaps to 15 min (`⌥` while dragging: 5 min) and shows
   its range live. Releasing opens the new event sheet.
 - **Click** on an empty grid slot creates a 30-min event (configurable `default_duration`) at
-  that slot. In Month view and in the all-day lane it creates an all-day event.
+  that slot. In Month view and in the all-day lane it creates an all-day event (the sheet
+  opens when the button is released, so its title field keeps the focus).
 - `C` or `⌘N`: a new event at the next half hour today (or on the first day of the period when
   today isn't visible).
 - Command palette → `New Event`, menu bar popover → `New Event…`.
@@ -448,7 +454,8 @@ Entry points:
 **New event sheet** (a modal centred in the window, 560px, the title is focused; the ghost
 block stays in the grid behind it). Every field is in view, each with a label:
 - Title (single line, placeholder "Event title").
-- Starts / Ends: date and time each (an event may span days), `All-day` toggle. Times accept
+- Starts / Ends: date and time each (an event may span days), `All-day` toggle. Each date has
+  its weekday before it (`Sun 13.12.2026`). Times accept
   typed input (`9`, `930`, `9:30p`, `14`). The end keeps the duration when the start changes.
 - Calendar dropdown, writable calendars only, grouped by account, with a color dot. Defaults
   to the default calendar (4.3).
@@ -458,7 +465,8 @@ block stays in the grid behind it). Every field is in view, each with a label:
   2 days / 1 week before at 9:00. A new event starts with the default alert from config (all-day:
   on the day at 9:00); toggling All-day switches the presets. A value set in another app is kept
   and offered alongside the presets. Then repeat (Never /
-  Daily / Weekdays / Weekly on `<day>` / Monthly / Yearly, with an optional end date),
+  Daily / Weekdays / Weekly on `<day>` / Every 2 weeks on `<day>` / Monthly / Yearly, with an
+  optional end date),
   availability (Busy / Free).
 - `⌘Enter` or `Save` saves (`EKEventStore.saveEvent:span:commit:error:` with `commit = true`).
   Enter in the title saves too. `Esc` or `Cancel` **discards** the new event. A click beside
@@ -585,6 +593,7 @@ time_zones = []               # world clocks in the sidebar, e.g. ["America/New_
 show_weather = false          # current weather at the Mac's location, above the time zones
 weather_unit = "system"       # "system" (macOS setting) | "celsius" | "fahrenheit"
 transparency = false          # see-through window: side panes clearly, the middle slightly
+zoom = 100                    # size of the whole interface in percent (70–160); ⌘+ / ⌘- / ⌘0
 
 [view]
 default_view = "week"          # "day" | "week" | "month" | "year" — also the last-used view is restored
@@ -597,6 +606,7 @@ show_declined = true
 week_layout = "week"           # Week view: "week" (the calendar week) | "centered" (3 days before and after the chosen day)
 week_step = "week"             # arrows and swipe move Week view by a "week" | "day"; Shift picks the other
 expand_all_day = false         # show every row of the all-day lane instead of 3 and "+N more"
+all_day_sort = "title"         # all-day events of the same day and length: "title" (alphabetical) | "created" (oldest first)
 day_start_hour = 8
 hour_height = 48
 secondary_timezone = ""        # IANA name, e.g. "America/New_York"; empty = off
@@ -641,11 +651,14 @@ enabled = true                # event alerts as macOS notifications (8.5)
 
 - **Settings panel** (`⌘,`, title bar sliders icon, menu bar popover): centred sheet with tabs,
   in the kayet style. Tabs:
-  - **General:** dock icon, launch at login, global shortcut, updates.
-  - **Appearance:** theme, mode.
+  - **General:** dock icon, launch at login, global shortcut, updates (`Check Now…`, with
+    when horin last checked and whether it is up to date).
+  - **Appearance:** theme, mode, text size.
   - **Calendar:** default view, first day of week, time format, weekends, week numbers,
-    declined events, day start, secondary time zone, default calendar, duration, alert,
-    notifications.
+    declined events, day start, secondary time zone, default calendar, duration (with quick
+    buttons for 15, 30 and 60 minutes), alert (with `Send Test Alert`, which shows a sample
+    notification), notifications.
+  - A setting that differs from its default has a `Reset to default` button beside it.
   - **Menu Bar:** style picker with a live preview of each style, then the calendars used, title
     length, "soon" threshold, look-ahead, today only.
   - **MCP:** enable switch, status, connection command, regenerate token, allow changes,
@@ -892,7 +905,8 @@ horin/
 | Toggle sidebar                 | `⌘\`                     |
 | Toggle details panel           | `⌘⌥\`                    |
 | Refresh                        | `⌘R`                     |
-| Zoom grid in / out / reset     | `⌘+` / `⌘-` / `⌘0`       |
+| Text size bigger / smaller / reset | `⌘+` / `⌘-` / `⌘0`   |
+| Taller / shorter hours         | `⌘⌥+` / `⌘⌥-`            |
 | Save event (in popover)        | `⌘Enter`                 |
 | Delete selected event          | `⌫`                      |
 | Join meeting (selected/next)   | `⌘J`                     |
