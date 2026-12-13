@@ -95,6 +95,7 @@ h3 { letter-spacing: -0.02em; font-weight: 600; }
 section { padding: 0 24px; }
 
 .c-com { color: var(--text-muted); font-style: italic; }
+.c-glyph { font-style: normal; }
 .c-prompt { color: var(--accent); user-select: none; }
 .c-str { color: var(--c-green); }
 .c-num { color: var(--c-yellow); }
