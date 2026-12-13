@@ -247,10 +247,24 @@ export class Settings {
         (c) => c.ui.weather_unit,
         (c, v) => (c.ui.weather_unit = v as Config["ui"]["weather_unit"]),
       ),
-      this.toggle(
-        "Show upcoming events in the right pane",
-        (c) => c.ui.show_upcoming,
-        (c, v) => (c.ui.show_upcoming = v),
+      this.select(
+        "Calendar list in",
+        [
+          ["left", "Sidebar"],
+          ["right", "Right pane"],
+        ],
+        (c) => c.ui.calendars_side,
+        (c, v) => (c.ui.calendars_side = v as Config["ui"]["calendars_side"]),
+      ),
+      this.toggle("Show upcoming events", (c) => c.ui.show_upcoming, (c, v) => (c.ui.show_upcoming = v)),
+      this.select(
+        "Upcoming events in",
+        [
+          ["left", "Sidebar"],
+          ["right", "Right pane"],
+        ],
+        (c) => c.ui.upcoming_side,
+        (c, v) => (c.ui.upcoming_side = v as Config["ui"]["upcoming_side"]),
       ),
       this.toggle(
         "Group upcoming events by day",
@@ -306,6 +320,25 @@ export class Settings {
         (c) => c.view.time_format,
         (c, v) => (c.view.time_format = v as Config["view"]["time_format"]),
       ),
+      this.select(
+        "Week view shows",
+        [
+          ["week", "The calendar week"],
+          ["centered", "3 days before and after"],
+        ],
+        (c) => c.view.week_layout,
+        (c, v) => (c.view.week_layout = v as Config["view"]["week_layout"]),
+      ),
+      this.select(
+        "Week view moves by",
+        [
+          ["week", "A week"],
+          ["day", "A day"],
+        ],
+        (c) => c.view.week_step,
+        (c, v) => (c.view.week_step = v as Config["view"]["week_step"]),
+      ),
+      this.toggle("Always expand the all-day area", (c) => c.view.expand_all_day, (c, v) => (c.view.expand_all_day = v)),
       this.toggle("Show weekends", (c) => c.view.show_weekends, (c, v) => (c.view.show_weekends = v)),
       this.toggle("Show week numbers", (c) => c.view.show_week_numbers, (c, v) => (c.view.show_week_numbers = v)),
       this.toggle("Show declined events", (c) => c.view.show_declined, (c, v) => (c.view.show_declined = v)),

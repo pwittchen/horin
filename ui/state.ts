@@ -8,6 +8,9 @@ export const state = {
   view: "week" as View,
   /** A day inside the shown period. */
   anchor: startOfDay(new Date()),
+  /** Days from the Week view's first day to `anchor`, once it was moved by single days;
+   *  null: the week starts where `[view] week_layout` puts it. */
+  lead: null as number | null,
   now: Date.now(),
   accounts: [] as Account[],
   calendars: new Map<string, Calendar>(),
@@ -31,7 +34,7 @@ export function period(view: View, anchor: Date): Period {
     case "day":
       return { first: startOfDay(anchor), days: 1, shown: [0] };
     case "week": {
-      const first = startOfWeek(anchor);
+      const first = weekFirst(anchor);
       const shown = [...Array(7).keys()].filter((i) => {
         if (state.cfg?.view.show_weekends !== false) return true;
         const d = addDays(first, i).getDay();
@@ -50,6 +53,22 @@ export function period(view: View, anchor: Date): Period {
       return { first, days, shown: [...Array(days).keys()] };
     }
   }
+}
+
+/** The first of the seven days Week view shows around `anchor`. */
+function weekFirst(anchor: Date): Date {
+  if (state.cfg?.view.week_layout === "centered") return addDays(startOfDay(anchor), -3);
+  if (state.lead !== null) return addDays(startOfDay(anchor), -state.lead);
+  return startOfWeek(anchor);
+}
+
+/** Moves `anchor` by single days in Week view. The week then starts on whatever day that
+ *  leaves first, until `state.lead` is cleared (Today, or going to a date). */
+export function stepDay(anchor: Date, by: number): Date {
+  if (state.cfg?.view.week_layout !== "centered") {
+    state.lead = Math.round((startOfDay(anchor).getTime() - weekFirst(anchor).getTime()) / 86_400_000);
+  }
+  return addDays(anchor, by);
 }
 
 /** Moves `anchor` by one period. */

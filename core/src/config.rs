@@ -63,10 +63,16 @@ pub struct UiConfig {
     pub sidebar_width: u32,
     /// The details panel on the right (shown for the selected event).
     pub details_visible: bool,
-    /// The upcoming events in the right pane while no event is selected.
+    /// Width of the right pane; dragging its edge changes it.
+    pub details_width: u32,
+    /// The upcoming events, shown while no event is selected.
     pub show_upcoming: bool,
     /// Headings in the upcoming list: Today, Tomorrow, This weekend, Later this week, ...
     pub group_upcoming: bool,
+    /// Where the upcoming events are: "right" (default, the right pane) | "left" (the sidebar).
+    pub upcoming_side: String,
+    /// Where the calendar list is: "left" (default, the sidebar) | "right" (the right pane).
+    pub calendars_side: String,
     /// The marker on today's date: "rounded" (default, a rounded square) | "circle".
     pub today_style: String,
     /// IANA time zones shown as clocks in the sidebar, in order (e.g. `America/New_York`).
@@ -87,8 +93,11 @@ impl Default for UiConfig {
             sidebar_visible: true,
             sidebar_width: 232,
             details_visible: true,
+            details_width: 320,
             show_upcoming: true,
             group_upcoming: true,
+            upcoming_side: "right".into(),
+            calendars_side: "left".into(),
             today_style: "rounded".into(),
             time_zones: Vec::new(),
             show_weather: false,
@@ -111,6 +120,13 @@ pub struct ViewConfig {
     pub show_weekends: bool,
     pub show_week_numbers: bool,
     pub show_declined: bool,
+    /// Which seven days Week view shows: "week" (default, the calendar week) | "centered"
+    /// (the chosen day, today at first, with three days on either side).
+    pub week_layout: String,
+    /// How far the arrows and a swipe move Week view: "week" (default) | "day".
+    pub week_step: String,
+    /// Show every row of the all-day lane instead of three and "+N more".
+    pub expand_all_day: bool,
     pub day_start_hour: u32,
     pub hour_height: u32,
     /// IANA name; empty = off.
@@ -126,6 +142,9 @@ impl Default for ViewConfig {
             show_weekends: true,
             show_week_numbers: false,
             show_declined: true,
+            week_layout: "week".into(),
+            week_step: "week".into(),
+            expand_all_day: false,
             day_start_hour: 8,
             hour_height: 48,
             secondary_timezone: String::new(),
@@ -319,6 +338,18 @@ pub fn parse(text: &str) -> Result<Config, toml::de::Error> {
     if !matches!(cfg.ui.weather_unit.as_str(), "celsius" | "fahrenheit") {
         cfg.ui.weather_unit = "system".into();
     }
+    if cfg.ui.upcoming_side != "left" {
+        cfg.ui.upcoming_side = "right".into();
+    }
+    if cfg.ui.calendars_side != "right" {
+        cfg.ui.calendars_side = "left".into();
+    }
+    if cfg.view.week_layout != "centered" {
+        cfg.view.week_layout = "week".into();
+    }
+    if cfg.view.week_step != "day" {
+        cfg.view.week_step = "week".into();
+    }
     Ok(cfg)
 }
 
@@ -410,6 +441,33 @@ mod tests {
         let f = parse("[ui]\nshow_weather = true\nweather_unit = \"fahrenheit\"\n").unwrap();
         assert!(f.ui.show_weather);
         assert_eq!(f.ui.weather_unit, "fahrenheit");
+    }
+
+    #[test]
+    fn week_and_pane_choices_fall_back_to_defaults() {
+        let cfg = Config::default();
+        assert_eq!(cfg.view.week_layout, "week");
+        assert_eq!(cfg.view.week_step, "week");
+        assert!(!cfg.view.expand_all_day);
+        assert_eq!(cfg.ui.details_width, 320);
+        assert_eq!(cfg.ui.upcoming_side, "right");
+        assert_eq!(cfg.ui.calendars_side, "left");
+        let odd = parse(
+            "[view]\nweek_layout = \"rolling\"\nweek_step = \"hour\"\n[ui]\nupcoming_side = \"top\"\ncalendars_side = \"top\"\n",
+        )
+        .unwrap();
+        assert_eq!(odd.view.week_layout, "week");
+        assert_eq!(odd.view.week_step, "week");
+        assert_eq!(odd.ui.upcoming_side, "right");
+        assert_eq!(odd.ui.calendars_side, "left");
+        let set = parse(
+            "[view]\nweek_layout = \"centered\"\nweek_step = \"day\"\n[ui]\nupcoming_side = \"left\"\ncalendars_side = \"right\"\n",
+        )
+        .unwrap();
+        assert_eq!(set.view.week_layout, "centered");
+        assert_eq!(set.view.week_step, "day");
+        assert_eq!(set.ui.upcoming_side, "left");
+        assert_eq!(set.ui.calendars_side, "right");
     }
 
     #[test]

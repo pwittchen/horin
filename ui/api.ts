@@ -12,7 +12,7 @@ export type Access = "not-determined" | "denied" | "restricted" | "write-only" |
 
 export interface Config {
   app: { show_in_dock: boolean; launch_at_login: boolean; global_shortcut: string; keep_window_alive: boolean };
-  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; show_upcoming: boolean; group_upcoming: boolean; today_style: "rounded" | "circle"; time_zones: string[]; show_weather: boolean; weather_unit: WeatherUnit | "system"; transparency: boolean };
+  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; details_width: number; show_upcoming: boolean; group_upcoming: boolean; upcoming_side: "left" | "right"; calendars_side: "left" | "right"; today_style: "rounded" | "circle"; time_zones: string[]; show_weather: boolean; weather_unit: WeatherUnit | "system"; transparency: boolean };
   view: {
     default_view: View;
     first_day_of_week: "system" | "monday" | "sunday" | "saturday";
@@ -20,6 +20,9 @@ export interface Config {
     show_weekends: boolean;
     show_week_numbers: boolean;
     show_declined: boolean;
+    week_layout: "week" | "centered";
+    week_step: "week" | "day";
+    expand_all_day: boolean;
     day_start_hour: number;
     hour_height: number;
     secondary_timezone: string;

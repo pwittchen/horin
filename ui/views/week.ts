@@ -48,25 +48,55 @@ export class TimeGrid {
   private body!: HTMLElement;
   private cols: HTMLElement[] = [];
   private scroller!: HTMLElement;
-  private laneExpanded = false;
+  /** The all-day lane as toggled by hand; null: as `[view] expand_all_day` says. */
+  private laneToggled: boolean | null = null;
   private nowLines: HTMLElement[] = [];
   private lastKey = "";
+  /** Keeps the rows above the grid as wide as the grid when its scroll bar takes room. */
+  private readonly scrollbar = new ResizeObserver(() => this.fitScrollbar());
 
   constructor(private readonly hooks: GridHooks) {
     this.root.style.display = "contents";
   }
 
+  private get laneExpanded(): boolean {
+    return this.laneToggled ?? !!state.cfg.view.expand_all_day;
+  }
+
+  /** Forgets a toggle by hand, so the lane follows the setting again. */
+  resetLane(): void {
+    this.laneToggled = null;
+  }
+
   /** Draws the period; `scroll` re-positions the scroll offset (a new period was opened). */
   render(period: Period, range: RangeView, scroll: boolean): void {
+    // Moved by a few days, with some of the same days still shown: the scroll offset stays.
+    const before = this.period;
+    const nudged =
+      !!before &&
+      before.days === period.days &&
+      Math.abs(period.first.getTime() - before.first.getTime()) < period.days * 86_400_000 - 3_600_000;
     this.period = period;
     this.range = range;
     const previousTop = this.scroller?.scrollTop ?? 0;
     this.root.replaceChildren(this.head(), this.allDay(), this.grid());
+    this.scrollbar.disconnect();
+    this.scrollbar.observe(this.scroller);
+    this.fitScrollbar();
     const key = `${period.first.getTime()}:${period.days}`;
-    if (scroll || key !== this.lastKey) this.scrollInitial();
+    if (scroll || (key !== this.lastKey && !nudged)) this.scrollInitial();
     else this.scroller.scrollTop = previousTop;
     this.lastKey = key;
     this.updateNow();
+  }
+
+  /** With scroll bars always shown (a macOS setting, or a mouse), the grid's scroll bar takes
+   *  room beside the day columns: the header and the all-day lane leave the same room, so
+   *  their columns line up with the grid's. */
+  private fitScrollbar(): void {
+    if (!this.scroller?.isConnected) return;
+    const width = this.scroller.offsetWidth - this.scroller.clientWidth;
+    this.root.style.setProperty("--scrollbar", `${Math.max(0, width)}px`);
   }
 
   private days(): Date[] {
@@ -174,7 +204,7 @@ export class TimeGrid {
   }
 
   private toggleLane(): void {
-    this.laneExpanded = !this.laneExpanded;
+    this.laneToggled = !this.laneExpanded;
     this.render(this.period, this.range, false);
   }
 

@@ -187,7 +187,11 @@ The layout follows Notion Calendar. Three regions, left to right:
    and useful shortcuts. The upcoming events sit under headings (unless `[ui] group_upcoming = false`):
    Today, Tomorrow, This weekend (the coming Saturday and Sunday), Later this week, Next week,
    Later this month, Later; under Today and Tomorrow a row shows only the time.
-   `Esc` deselects.
+   `Esc` deselects. Its width is resizable by dragging its edge (`[ui] details_width`).
+
+Two parts can change sides (Settings → Appearance): `[ui] upcoming_side = "left"` puts the
+upcoming events in the sidebar under the mini month, and `[ui] calendars_side = "right"` puts
+the calendar list at the top of the right pane.
 
 ### 5.1 Window chrome
 - Tauri window with `titleBarStyle: "Overlay"`, `hiddenTitle: true`, `transparent: true` (as in
@@ -291,7 +295,15 @@ Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It
   zoom between 32 and 96px). On open the grid scrolls so that the current time sits roughly a
   third of the way down. On another week it scrolls to `[view] day_start_hour` (default 8).
 - **All-day lane** above the grid: multi-day bars span days, up to 3 rows, then "+N more"
-  expands the lane.
+  expands the lane. `[view] expand_all_day = true` shows every row from the start.
+- **Which days:** Week view shows the calendar week, or with `[view] week_layout = "centered"`
+  the chosen day (today at first and after `T`) with three days on either side. `‹` / `›`,
+  `J` / `K`, the arrow keys and a swipe move it by a week, or by a single day with
+  `[view] week_step = "day"`; with Shift the keys do the other of the two. Moved by days, the
+  calendar week starts on whatever day comes first until `T` or going to a date. The grid's
+  scroll offset stays while some of the same days are still shown.
+- With scroll bars always shown (macOS setting), the header and the all-day lane leave the
+  same room as the grid's scroll bar, so the day columns line up; scroll bars are drawn slim.
 - **Now line:** 1px `--accent` line with a 6px dot across today's column, plus a fainter line
   across the other days. It moves once a minute.
 - **Event block:** no fill, only a 3px left border in the calendar color, on `--bg` (so hour
@@ -561,8 +573,11 @@ mode = "system"                # "system" | "light" | "dark"
 sidebar_visible = true
 sidebar_width = 232
 details_visible = true        # the right pane (event details)
-show_upcoming = true          # upcoming events in the right pane when no event is selected
+details_width = 320           # the right pane's width; drag its edge (260–480)
+show_upcoming = true          # upcoming events, shown when no event is selected
 group_upcoming = true         # group them under Today, Tomorrow, This weekend, Next week, ...
+upcoming_side = "right"       # where the upcoming events are: "right" (right pane) | "left" (sidebar)
+calendars_side = "left"       # where the calendar list is: "left" (sidebar) | "right" (right pane)
 today_style = "rounded"       # today's marker: "rounded" (rounded square) | "circle"
 time_zones = []               # world clocks in the sidebar, e.g. ["America/New_York", "San Francisco=America/Los_Angeles"]
 show_weather = false          # current weather at the Mac's location, above the time zones
@@ -576,6 +591,9 @@ time_format = "24h"           # "24h" (default) | "12h" (AM/PM)
 show_weekends = true
 show_week_numbers = false
 show_declined = true
+week_layout = "week"           # Week view: "week" (the calendar week) | "centered" (3 days before and after the chosen day)
+week_step = "week"             # arrows and swipe move Week view by a "week" | "day"; Shift picks the other
+expand_all_day = false         # show every row of the all-day lane instead of 3 and "+N more"
 day_start_hour = 8
 hour_height = 48
 secondary_timezone = ""        # IANA name, e.g. "America/New_York"; empty = off

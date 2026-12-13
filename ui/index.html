@@ -17,6 +17,7 @@
           <button id="btn-new" class="icon-btn" type="button" title="New event (C)" aria-label="New event"></button>
         </div>
         <div id="minimonth" class="minimonth"></div>
+        <section id="side-upcoming" class="side-upcoming" aria-label="Upcoming" hidden></section>
         <div id="calendars-scroll" class="cal-scroll">
           <nav id="calendars"></nav>
         </div>
@@ -29,7 +30,7 @@
           <button id="btn-appearance" class="icon-btn" type="button" title="Appearance (⌘⇧L)" aria-label="Appearance"></button>
         </div>
       </aside>
-      <div id="sidebar-divider" role="separator" aria-orientation="vertical"></div>
+      <div id="sidebar-divider" class="pane-divider" role="separator" aria-orientation="vertical"></div>
 
       <main id="main">
         <header id="titlebar" data-tauri-drag-region>
@@ -48,6 +49,7 @@
         <div id="view"></div>
       </main>
 
+      <div id="details-divider" class="pane-divider" role="separator" aria-orientation="vertical"></div>
       <aside id="details" aria-label="Details">
         <div class="pane-top" data-tauri-drag-region>
           <button id="btn-find" class="search-field" type="button" title="Search events (⌘K)"></button>

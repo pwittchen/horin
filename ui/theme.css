@@ -218,22 +218,27 @@ textarea {
   background: #2f9e44;
 }
 
-#sidebar-divider {
+.pane-divider {
   flex: 0 0 1px;
   background: var(--border);
   position: relative;
   z-index: 5;
 }
 
-#sidebar-divider::after {
+.pane-divider::after {
   content: "";
   position: absolute;
   inset: 0 -4px 0 -8px;
   cursor: col-resize;
 }
 
+/* The right pane's edge: mirrored, and clear of the grid's scroll bar beside it. */
+#details-divider::after {
+  inset: 0 -8px 0 -2px;
+}
+
 /* A grip in the middle of the edge, as in nox: the whole edge stays draggable. */
-#sidebar-divider::before {
+.pane-divider::before {
   content: "";
   position: absolute;
   top: 50%;
@@ -247,8 +252,13 @@ textarea {
   transition: background-color var(--fade);
 }
 
-#sidebar-divider:hover::before,
-body.resizing #sidebar-divider::before {
+#details-divider::before {
+  right: auto;
+  left: 4px;
+}
+
+.pane-divider:hover::before,
+.pane-divider.dragging::before {
   background: var(--text-muted);
 }
 
@@ -267,9 +277,8 @@ body.resizing * {
 }
 
 #details {
-  flex: 0 0 300px;
+  flex: 0 0 var(--details-width, 320px);
   min-width: 0;
-  border-left: 1px solid var(--border);
   background: var(--sidebar-bg);
   display: flex;
   flex-direction: column;
@@ -758,6 +767,69 @@ body.no-sidebar #titlebar {
   opacity: 1;
 }
 
+/* The calendar list in the right pane (`[ui] calendars_side = "right"`), above the details. */
+#details > .cal-scroll {
+  flex: 0 1 auto;
+  max-height: 45%;
+}
+
+#details > .cal-scroll #calendars {
+  flex: 0 1 auto;
+  padding: 0 10px 8px;
+}
+
+#details > .cal-scroll .acct-head:first-child {
+  margin-top: 2px;
+}
+
+/* ---- sidebar: upcoming events (`[ui] upcoming_side = "left"`) ---- */
+
+.side-upcoming {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 40%;
+  overflow-y: auto;
+  padding: 6px 8px 8px;
+}
+
+/* In line with the account names of the calendar list. */
+.side-upcoming .pane-heading {
+  margin-left: 6px;
+}
+
+/* Without the calendar list it has the room to itself. */
+body.cal-right .side-upcoming {
+  flex: 1;
+  max-height: none;
+}
+
+/* ---- scroll bars that always show ---- */
+
+/* macOS can show scroll bars always (a setting, or with a mouse): they then take room. Drawn
+   slim and in the theme's colors, they stay out of the way (`.classic-scrollbars` is set on
+   the root when that's the case). */
+.classic-scrollbars ::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+.classic-scrollbars ::-webkit-scrollbar-track,
+.classic-scrollbars ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.classic-scrollbars ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--text-muted) 45%, transparent);
+  background-clip: content-box;
+}
+
+/* The grid's own thin scroll bar would override the look above. */
+.classic-scrollbars .scroller {
+  scrollbar-width: auto;
+}
+
 /* ---- world clocks (below the calendars) ---- */
 
 .clocks {
@@ -1008,6 +1080,8 @@ body.no-sidebar #titlebar {
   flex: none;
   display: flex;
   border-bottom: 1px solid var(--border);
+  /* As wide as the grid below when its scroll bar takes room (set by the Week view). */
+  padding-right: var(--scrollbar, 0px);
 }
 
 .gutter {
@@ -1077,6 +1151,7 @@ body.with-tz2 .gutter {
   display: flex;
   border-bottom: 1px solid var(--border);
   min-height: 26px;
+  padding-right: var(--scrollbar, 0px);
 }
 
 .allday-row .gutter {

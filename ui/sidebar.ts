@@ -1,5 +1,5 @@
 // The sidebar's calendar list (SPEC.md §5.2): calendars grouped by account, visibility saved in
-// config, ⌥-click to show only one, a native context menu, and a resizable width.
+// config, ⌥-click to show only one, a native context menu, and the side panes' resizable widths.
 
 import { api, message, type Calendar } from "./api";
 import { showMenu } from "./context";
@@ -202,24 +202,40 @@ export class Sidebar {
   }
 }
 
-/** Drag on the hairline resizes the sidebar between 200 and 320px; saved on release. */
-export function resizable(divider: HTMLElement, save: (width: number) => void): void {
+export interface PaneSize {
+  /** The CSS variable on the root that holds the pane's width. */
+  variable: string;
+  fallback: number;
+  min: number;
+  max: number;
+  /** Which side of the divider the pane is on. */
+  side: "left" | "right";
+}
+
+export const SIDEBAR_SIZE: PaneSize = { variable: "--sidebar-width", fallback: 232, min: 200, max: 320, side: "left" };
+export const DETAILS_SIZE: PaneSize = { variable: "--details-width", fallback: 320, min: 260, max: 480, side: "right" };
+
+/** Drag on the hairline resizes the pane next to it, within its limits; saved on release. */
+export function resizable(divider: HTMLElement, pane: PaneSize, save: (width: number) => void): void {
   divider.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
     const root = document.documentElement;
     const start = e.clientX;
-    const width = parseFloat(getComputedStyle(root).getPropertyValue("--sidebar-width")) || 232;
+    const width = parseFloat(getComputedStyle(root).getPropertyValue(pane.variable)) || pane.fallback;
+    const dir = pane.side === "left" ? 1 : -1;
     let next = width;
     document.body.classList.add("resizing");
+    divider.classList.add("dragging");
     const move = (m: PointerEvent) => {
-      next = Math.round(Math.max(200, Math.min(320, width + m.clientX - start)));
-      root.style.setProperty("--sidebar-width", `${next}px`);
+      next = Math.round(Math.max(pane.min, Math.min(pane.max, width + dir * (m.clientX - start))));
+      root.style.setProperty(pane.variable, `${next}px`);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       document.body.classList.remove("resizing");
+      divider.classList.remove("dragging");
       if (next !== width) save(next);
     };
     window.addEventListener("pointermove", move);

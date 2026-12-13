@@ -10,7 +10,7 @@ import { handleMenu, showMenu } from "./context";
 import { alertLabel, initials } from "./details";
 import { googleCalendarUrl } from "./google";
 import { defaultAlerts, nextAlert } from "./alerts";
-import { eventClasses, period, state, step } from "./state";
+import { eventClasses, period, state, step, stepDay } from "./state";
 import { isoDate, prefs, whenLines } from "./time";
 import { shiftDays } from "./views/week";
 import { heat } from "./views/year";
@@ -51,6 +51,34 @@ describe("periods", () => {
   beforeEach(() => {
     prefs.firstDay = 1;
     state.cfg = { view: { show_weekends: true } } as unknown as Config;
+    state.lead = null;
+  });
+
+  it("centers the week on a day", () => {
+    state.cfg.view.week_layout = "centered";
+    const thu = new Date(2026, 11, 3);
+    const week = period("week", thu);
+    expect(isoDate(week.first)).toBe("2026-11-30");
+    expect(isoDate(period("week", new Date(2026, 11, 6)).first)).toBe("2026-12-03");
+    // A day at a time keeps the day in the middle.
+    expect(isoDate(period("week", stepDay(thu, 1)).first)).toBe("2026-12-01");
+    expect(state.lead).toBeNull();
+  });
+
+  it("moves the calendar week by single days", () => {
+    let d = new Date(2026, 11, 3);
+    d = stepDay(d, 1);
+    expect(isoDate(period("week", d).first)).toBe("2026-12-01");
+    d = stepDay(d, 1);
+    d = stepDay(d, 1);
+    expect(isoDate(period("week", d).first)).toBe("2026-12-03");
+    d = stepDay(d, -4);
+    expect(isoDate(period("week", d).first)).toBe("2026-11-29");
+    // A whole week from there keeps the same first weekday.
+    expect(isoDate(period("week", step("week", d, 1)).first)).toBe("2026-12-06");
+    // Today and going to a date clear the shift.
+    state.lead = null;
+    expect(isoDate(period("week", d).first)).toBe("2026-11-30");
   });
 
   it("covers a day, a week and six weeks", () => {

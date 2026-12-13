@@ -29,7 +29,7 @@ import { mcpActive, mcpActivityText } from "./mcp";
 import { STYLES, Settings } from "./settings";
 import { Clocks } from "./clocks";
 import { Weather } from "./weather";
-import { resizable, Sidebar } from "./sidebar";
+import { DETAILS_SIZE, resizable, Sidebar, SIDEBAR_SIZE } from "./sidebar";
 import {
   cacheKey,
   cached,
@@ -41,6 +41,7 @@ import {
   rememberYear,
   state,
   step,
+  stepDay,
   typing,
   writableCalendars,
 } from "./state";
@@ -83,6 +84,8 @@ const els = {
   period: $("period"),
   view: $("view"),
   details: $("details"),
+  detailsDivider: $("details-divider"),
+  upcoming: $("side-upcoming"),
   onboarding: $("onboarding"),
   toast: $("toast"),
 };
@@ -257,6 +260,7 @@ async function render(opts: { scroll?: boolean; slide?: "next" | "prev" } = {}):
   const shade = state.view === "month" ? [p.first, p.first] : [p.first, addDays(p.first, p.days)];
   minimonth.follow(state.anchor, shade[0], shade[1]);
   refreshDetails();
+  refreshSideUpcoming();
   saveSession();
 }
 
@@ -285,6 +289,7 @@ async function renderYear(seq: number, first: Date, days: number, dir?: "next" |
   slide(dir, fresh);
   minimonth.follow(state.anchor, first, first);
   refreshDetails();
+  refreshSideUpcoming();
   saveSession();
 }
 
@@ -319,12 +324,19 @@ function setView(view: View): void {
   void render({ scroll: true });
 }
 
-function go(by: number): void {
-  state.anchor = step(state.view, state.anchor, by);
+/** Whether Week view moves by single days now: `[view] week_step`, or the other one of the
+ *  two with Shift held. */
+function weekByDay(other = false): boolean {
+  return state.view === "week" && (state.cfg.view.week_step === "day") !== other;
+}
+
+function go(by: number, other = false): void {
+  state.anchor = weekByDay(other) ? stepDay(state.anchor, by) : step(state.view, state.anchor, by);
   void render({ slide: by > 0 ? "next" : "prev" });
 }
 
 function goTo(day: Date): void {
+  state.lead = null;
   state.anchor = startOfDay(day);
   void render({ scroll: true });
 }
@@ -573,8 +585,8 @@ const viewSwitch = new Segmented(
 );
 viewSwitch.el.classList.add("view-switch");
 
-/** The right pane with no event selected: what's next, and the keys worth knowing. */
-function idleView(): HTMLElement[] {
+/** The upcoming events of the shown period, under their heading; empty when there are none. */
+function upcomingView(): HTMLElement[] {
   const out: HTMLElement[] = [];
   const upcoming = !state.cfg.ui.show_upcoming ? [] : [...state.events.values()]
     .filter((e) => e.end > state.now && e.my_status !== "declined")
@@ -600,6 +612,21 @@ function idleView(): HTMLElement[] {
       out.push(row);
     }
   }
+  return out;
+}
+
+/** The sidebar's upcoming events, when `[ui] upcoming_side` puts them there. */
+function refreshSideUpcoming(): void {
+  const rows = state.cfg.ui.upcoming_side === "left" ? upcomingView() : [];
+  els.upcoming.replaceChildren(...rows);
+  // With the calendar list in the right pane, this takes its place and keeps the rest of the
+  // sidebar at the bottom, even when empty.
+  els.upcoming.hidden = !rows.length && state.cfg.ui.calendars_side !== "right";
+}
+
+/** The right pane with no event selected: what's next, and the keys worth knowing. */
+function idleView(): HTMLElement[] {
+  const out = state.cfg.ui.upcoming_side === "left" ? [] : upcomingView();
   out.push(el("h3", "pane-heading", "Useful shortcuts"));
   const keys: [string, string[]][] = [
     ["Command menu", ["⌘", "K"]],
@@ -608,6 +635,7 @@ function idleView(): HTMLElement[] {
     ["Go to date", ["G"]],
     ["Day · Week · Month · Year", ["D", "W", "M", "Y"]],
     ["Previous · next", ["K", "J"]],
+    [state.cfg.view.week_step === "day" ? "Week view: by a week" : "Week view: by a day", ["⇧", "K", "J"]],
     ["Toggle sidebar", ["⌘", "\\"]],
     ["Toggle right pane", ["⌘", "⌥", "\\"]],
     ["Join meeting", ["⌘", "J"]],
@@ -1087,7 +1115,14 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   const id = map[key];
-  if (!id || e.shiftKey) return;
+  if (!id) return;
+  if (e.shiftKey) {
+    // Shift with the arrows (or J / K) in Week view: a day instead of a week, or the reverse.
+    if (state.view !== "week" || (id !== "prev" && id !== "next")) return;
+    e.preventDefault();
+    go(id === "next" ? 1 : -1, true);
+    return;
+  }
   e.preventDefault();
   command(id);
 });
@@ -1122,7 +1157,8 @@ els.view.addEventListener(
     if (Math.abs(swipe) > 80) {
       go(swipe > 0 ? 1 : -1);
       swipe = 0;
-      swipeLock = now + 450;
+      // Day by day, a long swipe keeps going; a whole period at a time, one swipe is one move.
+      swipeLock = now + (weekByDay() ? 180 : 450);
     }
   },
   { passive: false },
@@ -1155,7 +1191,27 @@ function setupChrome(): void {
   set("mcp-indicator", icons.plug, () => void openSettings("MCP"));
   for (const id of ["about-close", "whatsnew-close", "settings-close"]) $(id).innerHTML = icons.close;
   $("view-switch").append(viewSwitch.el);
-  resizable(els.divider, (width) => settings_change((c) => (c.ui.sidebar_width = width)));
+  resizable(els.divider, SIDEBAR_SIZE, (width) => settings_change((c) => (c.ui.sidebar_width = width)));
+  resizable(els.detailsDivider, DETAILS_SIZE, (width) => settings_change((c) => (c.ui.details_width = width)));
+}
+
+/** Puts the calendar list in the sidebar or in the right pane (`[ui] calendars_side`). */
+function placeCalendars(cfg: Config): void {
+  const list = $("calendars-scroll");
+  const right = cfg.ui.calendars_side === "right";
+  if (right && list.parentElement !== els.details) els.details.insertBefore(list, $("details-body"));
+  else if (!right && list.parentElement !== els.sidebar) els.sidebar.insertBefore(list, $("weather"));
+  document.body.classList.toggle("cal-right", right);
+}
+
+/** Scroll bars that always show and take room (the macOS setting, or a mouse) are drawn slim
+ *  and in the theme's colors, so they don't crowd the side panes. */
+function detectScrollbars(): void {
+  const probe = el("div");
+  probe.style.cssText = "position:absolute;top:-99px;width:50px;height:50px;overflow:scroll";
+  document.body.append(probe);
+  document.documentElement.classList.toggle("classic-scrollbars", probe.offsetWidth > probe.clientWidth);
+  probe.remove();
 }
 
 // ---- config ----
@@ -1166,6 +1222,7 @@ function applyConfig(cfg: Config, previous: Config | null): void {
   const root = document.documentElement;
   root.style.setProperty("--hour", `${cfg.view.hour_height}px`);
   root.style.setProperty("--sidebar-width", `${cfg.ui.sidebar_width}px`);
+  root.style.setProperty("--details-width", `${cfg.ui.details_width}px`);
   root.dataset.today = cfg.ui.today_style;
   root.classList.toggle("translucent", cfg.ui.transparency);
   els.sidebar.hidden = !cfg.ui.sidebar_visible;
@@ -1175,9 +1232,12 @@ function applyConfig(cfg: Config, previous: Config | null): void {
   $("btn-sidebar").hidden = cfg.ui.sidebar_visible;
   $("btn-details").hidden = cfg.ui.details_visible;
   els.details.hidden = !cfg.ui.details_visible;
-  if (cfg.ui.details_visible && previous && (!previous.ui.details_visible || previous.ui.show_upcoming !== cfg.ui.show_upcoming || previous.ui.group_upcoming !== cfg.ui.group_upcoming)) {
+  els.detailsDivider.hidden = !cfg.ui.details_visible;
+  placeCalendars(cfg);
+  if (cfg.ui.details_visible && previous && (!previous.ui.details_visible || previous.ui.show_upcoming !== cfg.ui.show_upcoming || previous.ui.group_upcoming !== cfg.ui.group_upcoming || previous.ui.upcoming_side !== cfg.ui.upcoming_side)) {
     refreshDetails();
   }
+  refreshSideUpcoming();
   clocks.render();
   weather.update();
   if (!previous) return;
@@ -1192,6 +1252,9 @@ function applyConfig(cfg: Config, previous: Config | null): void {
   if (changed((c) => [c.view.first_day_of_week, c.view.time_format, c.view.show_weekends, c.view.show_week_numbers, c.view.secondary_timezone])) {
     clearCache();
   }
+  // The week starts where the settings put it again, and the all-day lane follows its setting.
+  if (changed((c) => [c.view.first_day_of_week, c.view.week_layout])) state.lead = null;
+  if (changed((c) => c.view.expand_all_day)) timeGrid.resetLane();
   settings.sync();
   void render();
 }
@@ -1336,6 +1399,7 @@ function handleRequest(r: MainRequest): void {
 
 async function boot(): Promise<void> {
   setupChrome();
+  detectScrollbars();
   const b = await api.boot();
   state.version = b.version;
   state.timeZone = b.time_zone;
@@ -1392,6 +1456,7 @@ async function boot(): Promise<void> {
       applyTheme();
     }),
     on<null>("window://focused", () => {
+      detectScrollbars();
       if (!els.onboarding.hidden) void checkAccess();
     }),
     on<string>("toast", toast),
