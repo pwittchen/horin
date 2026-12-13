@@ -280,7 +280,9 @@ Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It
 ### 6.1 Common
 - Navigation: `‹` / `›` or `J` / `K` (also `←` / `→` when nothing is focused) move by one
   period; `T` goes to today; `D`, `W`, `M`, `Y` switch view. Two-finger horizontal swipe on the grid
-  moves by one period with a 150 ms slide (no slide under Reduce Motion).
+  moves by one period. The old period slides out as the new one slides in beside it (320 ms; in
+  Week view moved by days, the columns travel that many columns in 240 ms); the hour gutter and
+  the weekday names stay in place. No slide under Reduce Motion.
 - First day of week, 12/24h clock and week numbers follow the system locale. Each can be
   overridden in config.
 - Weekends are shaded slightly (`--bg-weekend`). `[view] show_weekends = false` hides them in
@@ -293,15 +295,15 @@ Floating panel in the kayet style: centred near the top, fuzzy-filtered list. It
 ### 6.2 Week view (default) and Day view
 - Time grid from 00:00 to 24:00. The hour height is configurable (default 48px; `⌘+` / `⌘-`
   zoom between 32 and 96px). On open the grid scrolls so that the current time sits roughly a
-  third of the way down. On another week it scrolls to `[view] day_start_hour` (default 8).
+  third of the way down. Going to a date in another week scrolls to `[view] day_start_hour`
+  (default 8); moving with the arrows or a swipe keeps the scroll offset.
 - **All-day lane** above the grid: multi-day bars span days, up to 3 rows, then "+N more"
   expands the lane. `[view] expand_all_day = true` shows every row from the start.
 - **Which days:** Week view shows the calendar week, or with `[view] week_layout = "centered"`
   the chosen day (today at first and after `T`) with three days on either side. `‹` / `›`,
   `J` / `K`, the arrow keys and a swipe move it by a week, or by a single day with
   `[view] week_step = "day"`; with Shift the keys do the other of the two. Moved by days, the
-  calendar week starts on whatever day comes first until `T` or going to a date. The grid's
-  scroll offset stays while some of the same days are still shown.
+  calendar week starts on whatever day comes first until `T` or going to a date.
 - With scroll bars always shown (macOS setting), the header and the all-day lane leave the
   same room as the grid's scroll bar, so the day columns line up; scroll bars are drawn slim.
 - **Now line:** 1px `--accent` line with a 6px dot across today's column, plus a fainter line

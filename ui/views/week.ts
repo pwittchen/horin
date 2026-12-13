@@ -51,7 +51,6 @@ export class TimeGrid {
   /** The all-day lane as toggled by hand; null: as `[view] expand_all_day` says. */
   private laneToggled: boolean | null = null;
   private nowLines: HTMLElement[] = [];
-  private lastKey = "";
   /** Keeps the rows above the grid as wide as the grid when its scroll bar takes room. */
   private readonly scrollbar = new ResizeObserver(() => this.fitScrollbar());
 
@@ -68,25 +67,20 @@ export class TimeGrid {
     this.laneToggled = null;
   }
 
-  /** Draws the period; `scroll` re-positions the scroll offset (a new period was opened). */
+  /** Draws the period; `scroll` re-positions the scroll offset (a period was opened afresh). */
   render(period: Period, range: RangeView, scroll: boolean): void {
-    // Moved by a few days, with some of the same days still shown: the scroll offset stays.
-    const before = this.period;
-    const nudged =
-      !!before &&
-      before.days === period.days &&
-      Math.abs(period.first.getTime() - before.first.getTime()) < period.days * 86_400_000 - 3_600_000;
     this.period = period;
     this.range = range;
+    // The scroll offset stays from one period to the next, so the hours don't jump under a
+    // slide; only `scroll` (Today, a date, another view) or the first draw positions it.
+    const first = !this.scroller?.isConnected;
     const previousTop = this.scroller?.scrollTop ?? 0;
     this.root.replaceChildren(this.head(), this.allDay(), this.grid());
     this.scrollbar.disconnect();
     this.scrollbar.observe(this.scroller);
     this.fitScrollbar();
-    const key = `${period.first.getTime()}:${period.days}`;
-    if (scroll || (key !== this.lastKey && !nudged)) this.scrollInitial();
+    if (scroll || first) this.scrollInitial();
     else this.scroller.scrollTop = previousTop;
-    this.lastKey = key;
     this.updateNow();
   }
 

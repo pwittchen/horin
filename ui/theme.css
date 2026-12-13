@@ -3169,26 +3169,20 @@ textarea.d-input {
 
 /* ---- motion ---- */
 
-.slide-next {
-  animation: slide-next 150ms var(--ease-out);
+/* Moving to another period: a copy of the old one lies over the view and slides out while
+   the new one slides in (main.ts). Only the day columns move; the hour gutter stays, over
+   the columns passing behind it. */
+.slide-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
 }
 
-.slide-prev {
-  animation: slide-prev 150ms var(--ease-out);
-}
-
-@keyframes slide-next {
-  from {
-    transform: translateX(24px);
-    opacity: 0.4;
-  }
-}
-
-@keyframes slide-prev {
-  from {
-    transform: translateX(-24px);
-    opacity: 0.4;
-  }
+#view.sliding .gutter {
+  z-index: 4;
+  background: var(--bg);
 }
 
 @keyframes palette-in {

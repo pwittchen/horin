@@ -211,12 +211,81 @@ function dismissing(): boolean {
 let renderSeq = 0;
 let shownKey: string | null = null;
 
-/** Replays the slide animation when moving to another period. */
-function slide(dir: "next" | "prev" | undefined, fresh: boolean): void {
-  if (!dir || !fresh) return;
-  els.view.classList.remove("slide-next", "slide-prev");
-  void els.view.offsetWidth;
-  els.view.classList.add(`slide-${dir}`);
+// ---- sliding between periods ----
+
+/** The parts of a view that slide; the hour gutter and the weekday names stay put. A view
+ *  without any of them slides whole. */
+const SLIDING = ".day-heads, .allday-lane, .grid-body, .month-grid";
+/** What the grid showed last, to tell a move by a few days from one by a whole period. */
+let shownFirst: { view: View; first: Date } | null = null;
+let sliding: { ghost: HTMLElement; animations: Animation[] } | null = null;
+
+function viewRoot(): HTMLElement | null {
+  return els.view.querySelector<HTMLElement>(":scope > :not(.slide-ghost)");
+}
+
+function endSlide(): void {
+  if (!sliding) return;
+  for (const a of sliding.animations) a.cancel();
+  sliding.ghost.remove();
+  sliding = null;
+  els.view.classList.remove("sliding");
+}
+
+/** A copy of what the view shows now, to slide out while the next period slides in. */
+function snapshot(): HTMLElement | null {
+  endSlide();
+  const root = viewRoot();
+  if (!root || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  const copy = root.cloneNode(true) as HTMLElement;
+  // A copy starts unscrolled: note where the original was, to put it there once it's shown.
+  const scrolled = (r: HTMLElement) => [r, ...r.querySelectorAll<HTMLElement>(".scroller")];
+  const tops = scrolled(root).map((n) => n.scrollTop);
+  const ghost = el("div", "slide-ghost");
+  ghost.append(copy);
+  ghost.dataset.tops = JSON.stringify(tops);
+  return ghost;
+}
+
+/** Slides the old period (`ghost`) out and the new one in, like pages side by side. Moved by
+ *  `days` columns in Week view, the columns travel just that far, so the days that stay
+ *  shown glide to their new place. */
+function slide(ghost: HTMLElement, dir: "next" | "prev", days: number): void {
+  const root = viewRoot();
+  if (!root) return;
+  els.view.append(ghost);
+  const copy = ghost.firstElementChild as HTMLElement;
+  const tops = JSON.parse(ghost.dataset.tops ?? "[]") as number[];
+  [copy, ...copy.querySelectorAll<HTMLElement>(".scroller")].forEach((n, i) => (n.scrollTop = tops[i] ?? 0));
+  const parts = (r: HTMLElement) => {
+    const found = [...r.querySelectorAll<HTMLElement>(SLIDING)];
+    return found.length ? found : [r];
+  };
+  const column = root.querySelector<HTMLElement>(".cols > .col");
+  const sign = dir === "next" ? 1 : -1;
+  // A whole period travels the width of the part itself, so old and new stay edge to edge.
+  const by = (n: HTMLElement) => sign * (days && column ? column.getBoundingClientRect().width * days : n.offsetWidth);
+  const timing: KeyframeAnimationOptions = { duration: days ? 240 : 320, easing: "cubic-bezier(0.3, 0.7, 0.1, 1)" };
+  els.view.classList.add("sliding");
+  const animations = [
+    ...parts(root).map((n) => n.animate([{ transform: `translateX(${by(n)}px)` }, { transform: "none" }], timing)),
+    // By a few days the two overlap, showing the same days in the same place: the old one
+    // fades away over the new one.
+    ...parts(copy).map((n) =>
+      n.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-by(n)}px)`, opacity: days ? 0 : 1 }], timing),
+    ),
+  ];
+  const current = (sliding = { ghost, animations });
+  void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+    if (sliding === current) endSlide();
+  });
+}
+
+/** How many day columns Week view moved by, when it moved by less than a week (else 0). */
+function daysMoved(first: Date): number {
+  if (state.view !== "week" || shownFirst?.view !== "week") return 0;
+  const days = Math.abs(Math.round((first.getTime() - shownFirst.first.getTime()) / 86_400_000));
+  return days < 7 && state.cfg.view.show_weekends ? days : 0;
 }
 
 /** Draws the current period; fetches it from the core unless cached. */
@@ -248,6 +317,9 @@ async function render(opts: { scroll?: boolean; slide?: "next" | "prev" } = {}):
   viewSwitch.value = state.view;
   const fresh = shownKey !== key;
   shownKey = key;
+  const ghost = opts.slide && fresh ? snapshot() : null;
+  const moved = daysMoved(p.first);
+  shownFirst = { view: state.view, first: p.first };
   if (state.view === "month") {
     if (!monthView.root.isConnected) els.view.replaceChildren(monthView.root);
     monthView.render(p, range, state.anchor);
@@ -255,7 +327,7 @@ async function render(opts: { scroll?: boolean; slide?: "next" | "prev" } = {}):
     if (!timeGrid.root.isConnected) els.view.replaceChildren(timeGrid.root);
     timeGrid.render(p, range, !!opts.scroll);
   }
-  slide(opts.slide, fresh);
+  if (ghost && opts.slide) slide(ghost, opts.slide, moved);
   // Month view shows the whole mini month anyway: only a day or week is shaded.
   const shade = state.view === "month" ? [p.first, p.first] : [p.first, addDays(p.first, p.days)];
   minimonth.follow(state.anchor, shade[0], shade[1]);
@@ -284,9 +356,11 @@ async function renderYear(seq: number, first: Date, days: number, dir?: "next" |
   const key = `year:${year}`;
   const fresh = shownKey !== key;
   shownKey = key;
+  const ghost = dir && fresh ? snapshot() : null;
+  shownFirst = null;
   if (!yearView.root.isConnected) els.view.replaceChildren(yearView.root);
   yearView.render(year, counts);
-  slide(dir, fresh);
+  if (ghost && dir) slide(ghost, dir, 0);
   minimonth.follow(state.anchor, first, first);
   refreshDetails();
   refreshSideUpcoming();
