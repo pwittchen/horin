@@ -11,7 +11,7 @@
 <p align="center"><a href="https://horin.app"><b>horin.app</b></a></p>
 
 <p align="center">
-  <a href="https://www.producthunt.com/products/horin?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-horin" target="_blank" rel="noopener noreferrer"><img alt="horin - a minimalistic, fast, native calendar for macOS | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1345447&amp;theme=neutral&amp;t=1796731548238"></a>
+  <a href="https://www.producthunt.com/products/horin?embed=true&amp;utm_source=badge-top-post-badge&amp;utm_medium=badge&amp;utm_campaign=badge-horin" target="_blank" rel="noopener noreferrer"><img alt="horin - a minimalistic, fast, native calendar for macOS | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/top-post-badge.svg?post_id=1345447&amp;theme=neutral&amp;period=daily&amp;t=1797158778731"></a>
 </p>
 
 <p align="center">
