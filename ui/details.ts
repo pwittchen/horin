@@ -10,7 +10,7 @@ import { googleCalendarUrl } from "./google";
 import { icons, statusIcon } from "./icons";
 import { attachPlaces } from "./places";
 import { el, state, writableCalendars } from "./state";
-import { atMinutes, dateInput, datePlaceholder, formatTime, whenLines, parseDate, parseTime, startOfDay } from "./time";
+import { atMinutes, dateInput, datePlaceholder, formatTime, whenLines, parseTime, readDateField, startOfDay } from "./time";
 
 export interface DetailsHooks {
   /** What the pane shows with no event: up next, shortcuts. */
@@ -158,6 +158,9 @@ export class Details {
       const edit = el("div", "d-edit-times");
       const date = input("input date", dateInput(e.start));
       date.placeholder = datePlaceholder();
+      const dateError = el("div", "field-error");
+      dateError.setAttribute("role", "alert");
+      dateError.hidden = true;
       const start = input("input time", e.all_day ? "" : formatTime(e.start));
       const end = input("input time", e.all_day ? "" : formatTime(e.end));
       const allDay = el("label", "check");
@@ -170,12 +173,13 @@ export class Details {
       const commit = () => {
         const cur = this.event;
         if (!cur) return;
-        const day = parseDate(date.value);
-        if (!day) {
-          date.classList.add("invalid");
-          return;
-        }
-        date.classList.remove("invalid");
+        // Only a date in the active format is saved; anything else is explained and kept out.
+        const typed = readDateField(date.value);
+        date.classList.toggle("invalid", !typed.date);
+        dateError.textContent = typed.error;
+        dateError.hidden = !typed.error;
+        if (!typed.date) return;
+        const day = typed.date;
         if (box.checked) {
           const days = Math.max(1, Math.round((startOfDay(cur.end - 1).getTime() - startOfDay(cur.start).getTime()) / 86_400_000) + 1);
           const s = startOfDay(day).getTime();
@@ -230,7 +234,7 @@ export class Details {
       toRow.append(el("span", "d-edit-label", "To"), end);
       timeRow.append(fromRow, toRow);
       timeRow.hidden = e.all_day;
-      edit.append(dateRow, timeRow, allDayRow);
+      edit.append(dateRow, dateError, timeRow, allDayRow);
       body.append(edit);
     }
     const r = el("div", "d-row");

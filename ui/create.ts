@@ -7,7 +7,7 @@ import { Dropdown, type DropdownOption } from "./dropdown";
 import { icons } from "./icons";
 import { attachPlaces } from "./places";
 import { el, state, writableCalendars } from "./state";
-import { addDays, atMinutes, dateInput, formatTime, parseDate, parseTime, startOfDay, weekdayShort } from "./time";
+import { addDays, atMinutes, dateInput, datePlaceholder, formatTime, parseTime, readDateField, startOfDay, weekdayShort } from "./time";
 
 export interface CreateHooks {
   save: (draft: Draft) => void;
@@ -77,18 +77,37 @@ export class CreatePopover {
     };
     syncAllDay();
 
+    startDate.placeholder = endDate.placeholder = datePlaceholder();
+    // What is wrong with the fields, shown in place of the hint at the bottom; nothing is
+    // saved while there is any.
+    const HINT = "⌘↵ to save · Esc to cancel";
+    const hint = el("span", "hint", HINT);
+    const errors = new Map<HTMLElement, string>();
+    const setError = (field: HTMLElement, error: string) => {
+      if (error) errors.set(field, error);
+      else errors.delete(field);
+      const first = [...errors.values()][0];
+      hint.textContent = first ?? HINT;
+      hint.classList.toggle("error", first !== undefined);
+    };
+    /** The day typed into `field` in the active date format, or null (marked, explained). */
+    const readDay = (field: HTMLInputElement): Date | null => {
+      const r = readDateField(field.value);
+      field.classList.toggle("invalid", !r.date);
+      setError(field, r.error);
+      return r.date;
+    };
+
     /** The start as typed, or null (fields marked invalid). */
     const readStart = (): number | null => {
-      const d = parseDate(startDate.value);
+      const d = readDay(startDate);
       const m = allDayBox.checked ? 0 : parseTime(startTime.value);
-      startDate.classList.toggle("invalid", !d);
       startTime.classList.toggle("invalid", m === null);
       return d && m !== null ? atMinutes(d, m) : null;
     };
     const readEnd = (): number | null => {
-      const d = parseDate(endDate.value);
+      const d = readDay(endDate);
       const m = allDayBox.checked ? 0 : parseTime(endTime.value);
-      endDate.classList.toggle("invalid", !d);
       endTime.classList.toggle("invalid", m === null);
       if (!d || m === null) return null;
       return allDayBox.checked ? addDays(startOfDay(d), 1).getTime() : atMinutes(d, m);
@@ -199,7 +218,7 @@ export class CreatePopover {
     body.append(title, grid);
 
     const foot = el("div", "form-buttons create-foot");
-    foot.append(el("span", "hint", "⌘↵ to save · Esc to cancel"));
+    foot.append(hint);
     const cancel = el("button", "btn", "Cancel");
     cancel.type = "button";
     cancel.addEventListener("click", () => this.close());
@@ -233,18 +252,23 @@ export class CreatePopover {
       if (e <= s) {
         endDate.classList.add("invalid");
         endTime.classList.add("invalid");
+        setError(endDate, "The event must end after it starts.");
         return null;
       }
       const freq = repeat.value as Repeat["freq"];
       let untilDay: Date | null = null;
       if (freq !== "never" && until.value.trim()) {
-        untilDay = parseDate(until.value);
-        // The series' last day must parse and can't precede its first.
-        const ok = untilDay !== null && untilDay.getTime() >= startOfDay(s).getTime();
-        until.classList.toggle("invalid", !ok);
-        if (!ok) return null;
+        untilDay = readDay(until);
+        if (!untilDay) return null;
+        // The series' last day can't precede its first.
+        if (untilDay.getTime() < startOfDay(s).getTime()) {
+          until.classList.add("invalid");
+          setError(until, "The repeat can't end before the event starts.");
+          return null;
+        }
       }
       until.classList.remove("invalid");
+      setError(until, "");
       return {
         title: title.value.trim(),
         start: s,

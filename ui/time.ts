@@ -449,6 +449,69 @@ export function parseDate(text: string, today = new Date()): Date | null {
   return d;
 }
 
+/** A date field's value: the day, or why it isn't one. */
+export type DateField = { date: Date; error: "" } | { date: null; error: string };
+
+/**
+ * A date typed into a date field, strictly in the active format (`[view] date_format`;
+ * `YYYY-MM-DD` when that is "system"): the full date with its year, leading zeros optional.
+ * Another format, a month that doesn't exist or a day the month doesn't have is an error to
+ * show. The relative shortcuts of `parseDate` (`today`, `tomorrow`, `+3d`, `fri`, `next mon`)
+ * aren't dates in any format and still work.
+ */
+export function readDateField(text: string, today = new Date()): DateField {
+  const s = text.trim().toLowerCase().replace(/\s+/g, " ");
+  const format = datePlaceholder();
+  const wrong: DateField = { date: null, error: `Enter the date as ${format}, e.g. ${dateInput(new Date(today.getFullYear(), 11, 31))}.` };
+  if (!s) return { date: null, error: "Enter a date." };
+  if (!/\d/.test(s) || /^[+-]/.test(s)) {
+    // No date at all: a shortcut, unless it names a month ("dec" isn't a full date).
+    const d = monthIndex(s.split(" ").pop() ?? "") >= 0 ? null : parseDate(s, today);
+    return d ? { date: d, error: "" } : wrong;
+  }
+  let y: number;
+  let m: number;
+  let d: number;
+  let named = "";
+  const num = (re: RegExp) => re.exec(s)?.slice(1).map(Number);
+  switch (format) {
+    case "DD.MM.YYYY":
+    case "DD/MM/YYYY": {
+      const p = num(format === "DD.MM.YYYY" ? /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/ : /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (!p) return wrong;
+      [d, m, y] = p;
+      break;
+    }
+    case "MM/DD/YYYY": {
+      const p = num(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (!p) return wrong;
+      [m, d, y] = p;
+      break;
+    }
+    case "D MMM YYYY":
+    case "MMM D, YYYY": {
+      const p = format === "D MMM YYYY" ? /^(\d{1,2}) ([a-z]+)\.? (\d{4})$/.exec(s) : /^([a-z]+)\.? (\d{1,2}),? (\d{4})$/.exec(s);
+      if (!p) return wrong;
+      named = format === "D MMM YYYY" ? p[2] : p[1];
+      d = Number(format === "D MMM YYYY" ? p[1] : p[2]);
+      y = Number(p[3]);
+      m = monthIndex(named) + 1;
+      if (m === 0) return { date: null, error: `“${named}” isn't a month. Enter the date as ${format}.` };
+      break;
+    }
+    default: {
+      const p = num(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if (!p) return wrong;
+      [y, m, d] = p;
+    }
+  }
+  if (m < 1 || m > 12) return { date: null, error: `There is no month ${m}. Enter the date as ${format}.` };
+  const days = new Date(y, m, 0).getDate();
+  if (d < 1) return { date: null, error: `There is no day ${d}. Enter the date as ${format}.` };
+  if (d > days) return { date: null, error: `${MONTH_NAMES[m - 1]} ${y} has only ${days} days.` };
+  return { date: new Date(y, m - 1, d), error: "" };
+}
+
 /** Rounds `minutes` to a multiple of `step`. */
 export function snap(minutes: number, step: number): number {
   return Math.round(minutes / step) * step;

@@ -13,6 +13,7 @@ import {
   parseDate,
   parseTime,
   periodTitle,
+  readDateField,
   prefs,
   relative,
   upcomingGroup,
@@ -127,6 +128,46 @@ describe("date format", () => {
       expect(isoDate(parseDate("1/2/2026", today)!)).toBe("2026-02-01");
       prefs.dateFormat = "MM/DD/YYYY";
       expect(isoDate(parseDate("1/2/2026", today)!)).toBe("2026-01-02");
+    } finally {
+      prefs.dateFormat = "system";
+    }
+  });
+
+  it("reads a date field only in the active format", () => {
+    const today = new Date(2026, 11, 4);
+    const read = (text: string) => readDateField(text, today);
+    try {
+      prefs.dateFormat = "DD.MM.YYYY";
+      expect(isoDate(read("24.12.2026").date!)).toBe("2026-12-24");
+      expect(isoDate(read(" 4.1.2027 ").date!)).toBe("2027-01-04");
+      expect(isoDate(read("tomorrow").date!)).toBe("2026-12-05");
+      expect(isoDate(read("+3d").date!)).toBe("2026-12-07");
+      for (const other of ["2026-12-24", "24/12/2026", "12/24/2026", "dec 24", "24 Dec 2026", "24.12.", "24.12.26", "dec", "hello"]) {
+        expect(read(other)).toEqual({ date: null, error: "Enter the date as DD.MM.YYYY, e.g. 31.12.2026." });
+      }
+      expect(read("24.13.2026").error).toBe("There is no month 13. Enter the date as DD.MM.YYYY.");
+      expect(read("31.02.2026").error).toBe("Feb 2026 has only 28 days.");
+      expect(read("00.02.2026").error).toBe("There is no day 0. Enter the date as DD.MM.YYYY.");
+      expect(read("").error).toBe("Enter a date.");
+
+      prefs.dateFormat = "MM/DD/YYYY";
+      expect(isoDate(read("12/24/2026").date!)).toBe("2026-12-24");
+      expect(read("24/12/2026").error).toBe("There is no month 24. Enter the date as MM/DD/YYYY.");
+      expect(read("12.24.2026").error).toContain("Enter the date as MM/DD/YYYY");
+
+      prefs.dateFormat = "D MMM YYYY";
+      expect(isoDate(read("24 Dec 2026").date!)).toBe("2026-12-24");
+      expect(isoDate(read("24 december 2026").date!)).toBe("2026-12-24");
+      expect(read("Dec 24, 2026").error).toContain("Enter the date as D MMM YYYY");
+      expect(read("24 Foo 2026").error).toBe("“foo” isn't a month. Enter the date as D MMM YYYY.");
+
+      prefs.dateFormat = "MMM D, YYYY";
+      expect(isoDate(read("Dec 24, 2026").date!)).toBe("2026-12-24");
+      expect(read("Feb 30, 2028").error).toBe("Feb 2028 has only 29 days.");
+
+      prefs.dateFormat = "system";
+      expect(isoDate(read("2026-12-24").date!)).toBe("2026-12-24");
+      expect(read("24.12.2026").error).toBe("Enter the date as YYYY-MM-DD, e.g. 2026-12-31.");
     } finally {
       prefs.dateFormat = "system";
     }

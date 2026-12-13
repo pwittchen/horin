@@ -1901,6 +1901,20 @@ body.resizing-event * {
   border-color: var(--accent);
 }
 
+.field-error,
+.form-buttons .hint.error {
+  color: var(--danger);
+}
+
+.field-error {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.field-error[hidden] {
+  display: none;
+}
+
 .input.grow {
   flex: 1;
 }
