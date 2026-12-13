@@ -152,7 +152,22 @@ textarea {
   display: flex;
   flex-direction: column;
   background: var(--sidebar-bg);
-  overflow: hidden;
+  /* Each part keeps a least height (below); a window too short for them all scrolls. */
+  overflow: hidden auto;
+}
+
+/* The parts of fixed height never give way to the lists between them. */
+#sidebar > .pane-top,
+#sidebar > .minimonth,
+#sidebar > .weather,
+#sidebar > .sidebar-foot {
+  flex: none;
+  min-height: 0;
+}
+
+/* The calendar list keeps room for a few rows, however much is around it. */
+#sidebar > .cal-scroll {
+  min-height: 96px;
 }
 
 /* The top row of a side pane: its toggle and tools, level with the traffic lights. */
@@ -784,11 +799,53 @@ body.no-sidebar #titlebar {
 
 /* ---- sidebar: upcoming events (`[ui] upcoming_side = "left"`) ---- */
 
-.side-upcoming {
+/* A sidebar list that scrolls when squeezed, with the calendar list's arrows and fades
+   (`scrollArrows`): the wrapper takes the room, the list inside scrolls. */
+.side-scroll {
+  --fade-up: 0px;
+  --fade-down: 0px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 0 1 auto;
-  min-height: 0;
   max-height: 40%;
+}
+
+.side-scroll[hidden] {
+  display: none;
+}
+
+.side-scroll.more-up {
+  --fade-up: 28px;
+}
+
+.side-scroll.more-down {
+  --fade-down: 28px;
+}
+
+.side-scroll > section {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-up), #000 calc(100% - var(--fade-down)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-up), #000 calc(100% - var(--fade-down)), transparent 100%);
+}
+
+/* The heading and an event or two; the rest scrolls. */
+.upcoming-wrap {
+  min-height: 84px;
+}
+
+/* Gives way when the sidebar is full, down to its heading and one clock. */
+.clocks-wrap {
+  min-height: 52px;
+}
+
+.clocks-wrap:has(.clocks.empty) {
+  min-height: 24px;
+}
+
+.side-upcoming {
   padding: 6px 8px 8px;
 }
 
@@ -798,7 +855,7 @@ body.no-sidebar #titlebar {
 }
 
 /* Without the calendar list it has the room to itself. */
-body.cal-right .side-upcoming {
+body.cal-right .upcoming-wrap {
   flex: 1;
   max-height: none;
 }
@@ -833,9 +890,6 @@ body.cal-right .side-upcoming {
 /* ---- world clocks (below the calendars) ---- */
 
 .clocks {
-  flex: none;
-  max-height: 40%;
-  overflow-y: auto;
   padding: 0 8px 4px;
 }
 

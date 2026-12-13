@@ -52,6 +52,8 @@ export function scrollArrows(scroller: HTMLElement, wrapper: HTMLElement, what: 
   };
   scroller.addEventListener("scroll", update, { passive: true });
   new ResizeObserver(update).observe(scroller);
+  // The content changing changes what is left to see, without resizing the list.
+  new MutationObserver(update).observe(scroller, { childList: true, subtree: true });
   return update;
 }
 

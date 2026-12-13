@@ -17,12 +17,16 @@
           <button id="btn-new" class="icon-btn" type="button" title="New event (C)" aria-label="New event"></button>
         </div>
         <div id="minimonth" class="minimonth"></div>
-        <section id="side-upcoming" class="side-upcoming" aria-label="Upcoming" hidden></section>
+        <div class="side-scroll upcoming-wrap" hidden>
+          <section id="side-upcoming" class="side-upcoming" aria-label="Upcoming"></section>
+        </div>
         <div id="calendars-scroll" class="cal-scroll">
           <nav id="calendars"></nav>
         </div>
         <section id="weather" class="clocks weather" aria-label="Weather" hidden></section>
-        <section id="clocks" class="clocks" aria-label="Time zones"></section>
+        <div class="side-scroll clocks-wrap">
+          <section id="clocks" class="clocks" aria-label="Time zones"></section>
+        </div>
         <div class="sidebar-foot">
           <button id="btn-settings" class="foot-btn" type="button" title="Settings (⌘,)"></button>
           <button id="mcp-indicator" class="icon-btn mcp-indicator" type="button" hidden></button>

@@ -29,7 +29,7 @@ import { mcpActive, mcpActivityText } from "./mcp";
 import { STYLES, Settings, ZOOM } from "./settings";
 import { Clocks } from "./clocks";
 import { Weather } from "./weather";
-import { DETAILS_SIZE, resizable, Sidebar, SIDEBAR_SIZE } from "./sidebar";
+import { DETAILS_SIZE, resizable, scrollArrows, Sidebar, SIDEBAR_SIZE } from "./sidebar";
 import {
   cacheKey,
   cached,
@@ -703,7 +703,7 @@ function refreshSideUpcoming(): void {
   els.upcoming.replaceChildren(...rows);
   // With the calendar list in the right pane, this takes its place and keeps the rest of the
   // sidebar at the bottom, even when empty.
-  els.upcoming.hidden = !rows.length && state.cfg.ui.calendars_side !== "right";
+  els.upcoming.parentElement!.hidden = !rows.length && state.cfg.ui.calendars_side !== "right";
 }
 
 /** The right pane with no event selected: what's next, and the keys worth knowing. */
@@ -1306,6 +1306,9 @@ function setupChrome(): void {
   set("mcp-indicator", icons.plug, () => void openSettings("MCP"));
   for (const id of ["about-close", "whatsnew-close", "settings-close"]) $(id).innerHTML = icons.close;
   $("view-switch").append(viewSwitch.el);
+  // Squeezed by the rest of the sidebar, these lists scroll: arrows show there is more.
+  scrollArrows(els.upcoming, els.upcoming.parentElement!, "upcoming events");
+  scrollArrows($("clocks"), $("clocks").parentElement!, "time zones");
   resizable(els.divider, SIDEBAR_SIZE, (width) => settings_change((c) => (c.ui.sidebar_width = width)));
   resizable(els.detailsDivider, DETAILS_SIZE, (width) => settings_change((c) => (c.ui.details_width = width)));
 }
