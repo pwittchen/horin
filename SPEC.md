@@ -590,6 +590,7 @@ transparency = false          # see-through window: side panes clearly, the midd
 default_view = "week"          # "day" | "week" | "month" | "year" — also the last-used view is restored
 first_day_of_week = "system"   # "system" | "monday" | "sunday" | "saturday"
 time_format = "24h"           # "24h" (default) | "12h" (AM/PM)
+date_format = "system"        # "system" | "YYYY-MM-DD" | "DD.MM.YYYY" | "DD/MM/YYYY" | "MM/DD/YYYY" | "D MMM YYYY" | "MMM D, YYYY"
 show_weekends = true
 show_week_numbers = false
 show_declined = true

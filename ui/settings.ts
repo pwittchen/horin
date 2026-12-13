@@ -321,6 +321,20 @@ export class Settings {
         (c, v) => (c.view.time_format = v as Config["view"]["time_format"]),
       ),
       this.select(
+        "Date format",
+        [
+          ["system", "System"],
+          ["YYYY-MM-DD", "YYYY-MM-DD (2026-12-31)"],
+          ["DD.MM.YYYY", "DD.MM.YYYY (31.12.2026)"],
+          ["DD/MM/YYYY", "DD/MM/YYYY (31/12/2026)"],
+          ["MM/DD/YYYY", "MM/DD/YYYY (12/31/2026)"],
+          ["D MMM YYYY", "D MMM YYYY (31 Dec 2026)"],
+          ["MMM D, YYYY", "MMM D, YYYY (Dec 31, 2026)"],
+        ],
+        (c) => c.view.date_format,
+        (c, v) => (c.view.date_format = v as Config["view"]["date_format"]),
+      ),
+      this.select(
         "Week view shows",
         [
           ["week", "The calendar week"],

@@ -53,6 +53,9 @@ pub const MAX_ACTIVITY: usize = 50;
 
 impl AppState {
     pub fn new(config: Config) -> Self {
+        crate::clock::set_date_style(crate::clock::DateStyle::from_config(
+            &config.view.date_format,
+        ));
         Self {
             config: Mutex::new(config),
             calendars: Calendars::start(),
@@ -143,6 +146,13 @@ pub fn apply(app: &AppHandle, old: &Config, new: &Config) {
         || old.view.show_declined != new.view.show_declined
     {
         crate::menubar::refresh(app);
+    }
+    if old.view.date_format != new.view.date_format {
+        // Repeat summaries spell a date out: drop the events read with the old format.
+        crate::clock::set_date_style(crate::clock::DateStyle::from_config(&new.view.date_format));
+        app.state::<AppState>()
+            .calendars
+            .spawn(crate::eventkit::Store::invalidate);
     }
     let _ = app.emit("config://changed", new);
 }

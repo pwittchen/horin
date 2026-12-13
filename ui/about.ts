@@ -3,6 +3,7 @@
 
 import { api, type ChangelogEntry } from "./api";
 import { el } from "./state";
+import { dateInput, parseIsoDate } from "./time";
 
 export const RELEASES_PAGE = "https://github.com/pwittchen/horin/releases";
 
@@ -121,7 +122,7 @@ export class WhatsNew extends Panel {
       ...entries.map((entry) => {
         const s = el("section");
         s.dataset.version = entry.version;
-        s.append(el("h3", "", entry.version), el("div", "date", entry.published_at.slice(0, 10)));
+        s.append(el("h3", "", entry.version), el("div", "date", dateInput(parseIsoDate(entry.published_at.slice(0, 10)) ?? new Date(entry.published_at))));
         if (entry.body.trim()) s.append(renderMarkdown(entry.body));
         else s.append(link("View this release on GitHub", entry.page));
         return s;

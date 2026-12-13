@@ -153,6 +153,7 @@ pub fn main(args: &[String]) -> i32 {
         stdin: &mut stdin,
         now: clock::now_ms(),
         h12: cfg.view.time_format == "12h",
+        dates: clock::DateStyle::from_config(&cfg.view.date_format),
         default_minutes: i64::from(cfg.events.default_duration.max(5)),
         color,
     };
@@ -169,6 +170,8 @@ pub struct Ctx<'a> {
     pub now: i64,
     /// `[view] time_format = "12h"`
     pub h12: bool,
+    /// `[view] date_format`
+    pub dates: clock::DateStyle,
     /// `[events] default_duration`
     pub default_minutes: i64,
     pub color: bool,
@@ -321,6 +324,7 @@ fn run_inner(args: &[String], ctx: &mut Ctx, out: &mut dyn Write) -> Result<i32,
         json: a.has("--json"),
         color: ctx.color,
         h12: ctx.h12,
+        dates: ctx.dates,
         ids: a.has("--ids"),
     };
     let today = ctx.today();
@@ -588,7 +592,7 @@ fn agenda(ctx: &mut Ctx, a: &Args, w: &mut Out, first: NaiveDate, days: i64) -> 
         if days > 1 && of_day.is_empty() {
             continue;
         }
-        w.heading(&day_heading(date, today))?;
+        w.heading(&day_heading(date, today, w.dates))?;
         if of_day.is_empty() {
             w.dim_line("  No events")?;
         }
@@ -712,7 +716,7 @@ fn free(ctx: &mut Ctx, a: &Args, w: &mut Out) -> Result<i32, Fail> {
         };
         let day = clock::local_date(st);
         if last_day != Some(day) {
-            w.heading(&day_heading(day, today))?;
+            w.heading(&day_heading(day, today, w.dates))?;
             last_day = Some(day);
         }
         let len = s["minutes"].as_i64().unwrap_or((en - st) / MINUTE);
@@ -1247,11 +1251,11 @@ fn hours_minutes(minutes: i64) -> String {
 }
 
 /// `Today · Fri 4 Dec`, `Mon 7 Dec`, `Thu 1 Jan 2027`.
-fn day_heading(date: NaiveDate, today: NaiveDate) -> String {
+fn day_heading(date: NaiveDate, today: NaiveDate, dates: clock::DateStyle) -> String {
     let base = if date.year() == today.year() {
-        date.format("%a %-d %b").to_string()
+        dates.format_day(date, false, "%a %-d %b")
     } else {
-        date.format("%a %-d %b %Y").to_string()
+        dates.format_day(date, true, "%a %-d %b %Y")
     };
     let rel = match (date - today).num_days() {
         0 => Some("Today"),
@@ -1271,6 +1275,7 @@ struct Out<'a> {
     json: bool,
     color: bool,
     h12: bool,
+    dates: clock::DateStyle,
     ids: bool,
 }
 
@@ -1345,13 +1350,14 @@ impl Out<'_> {
         } else {
             "%a %-d %b"
         };
-        let day = |ms: i64| clock::local_date(ms).format(fmt).to_string();
+        let on = |date: NaiveDate| self.dates.format_day(date, with_year, fmt);
+        let day = |ms: i64| on(clock::local_date(ms));
         if e["all_day"].as_bool().unwrap_or(false) {
             let last = clock::local_date(en) - chrono::Days::new(1);
             if last <= clock::local_date(s) {
                 return format!("{}, all day", day(s));
             }
-            return format!("{} – {}", day(s), last.format(fmt));
+            return format!("{} – {}", day(s), on(last));
         }
         if clock::local_date(s) == clock::local_date(en - 1) || en <= s {
             format!("{} {}–{}", day(s), self.time(s), self.time(en))

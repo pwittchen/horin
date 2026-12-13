@@ -15,6 +15,18 @@ fn now() -> i64 {
     at(d("2026-12-04"), t(10, 0)).unwrap()
 }
 
+#[test]
+fn days_follow_the_date_format() {
+    let today = d("2026-12-04");
+    let dots = clock::DateStyle::from_config("DD.MM.YYYY");
+    assert_eq!(day_heading(today, today, dots), "Today · Fri 04.12.");
+    assert_eq!(day_heading(d("2027-01-01"), today, dots), "Fri 01.01.2027");
+    assert_eq!(
+        day_heading(d("2026-12-07"), today, clock::DateStyle::System),
+        "Mon 7 Dec"
+    );
+}
+
 fn strings(args: &[&str]) -> Vec<String> {
     args.iter().map(|s| (*s).to_owned()).collect()
 }
@@ -66,6 +78,7 @@ fn run_with(
         stdin: &mut stdin,
         now: now(),
         h12: false,
+        dates: clock::DateStyle::System,
         default_minutes: 30,
         color: false,
     };

@@ -1323,7 +1323,7 @@ function applyConfig(cfg: Config, previous: Config | null): void {
     clearCache();
     void loadAccounts();
   }
-  if (changed((c) => [c.view.first_day_of_week, c.view.time_format, c.view.show_weekends, c.view.show_week_numbers, c.view.secondary_timezone])) {
+  if (changed((c) => [c.view.first_day_of_week, c.view.time_format, c.view.date_format, c.view.show_weekends, c.view.show_week_numbers, c.view.secondary_timezone])) {
     clearCache();
   }
   // The week starts where the settings put it again, and the all-day lane follows its setting.

@@ -41,7 +41,8 @@ Reading commands show the calendars visible in horin's sidebar, unless you choos
 included), `+N` (N days from today) or `YYYY-MM-DD`.
 
 **Times**: `9`, `09:30`, `9am`, `2:15pm`, `noon`, `midnight`. With `time_format = "12h"` in
-`config.toml`, times are printed as `9:00am`.
+`config.toml`, times are printed as `9:00am`. Days are printed in its `date_format`
+(`Fri 04.12.` with `"DD.MM.YYYY"`); typed days stay as listed above.
 
 **When** (for `add`, `--start`): a day, a time or both, optionally a range.
 

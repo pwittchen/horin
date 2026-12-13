@@ -114,6 +114,7 @@ Single-letter shortcuts work only when no text field is focused.
     default_view = "week"          # "day" | "week" | "month" | "year"
     first_day_of_week = "system"   # "system" | "monday" | "sunday" | "saturday"
     time_format = "24h"            # "24h" | "12h"
+    date_format = "system"         # "system" | "YYYY-MM-DD" | "DD.MM.YYYY" | "DD/MM/YYYY" | "MM/DD/YYYY" | "D MMM YYYY" | "MMM D, YYYY"
     day_start_hour = 8
     secondary_timezone = ""
 

@@ -252,7 +252,7 @@ fn repeat(event: &EKEvent) -> (Option<Repeat>, String) {
             let _ = write!(
                 summary,
                 ", until {}",
-                clock::local_date(until).format("%b %-d, %Y")
+                clock::date_style().format(clock::local_date(until), true, "%b %-d, %Y")
             );
         } else if count > 0 {
             let _ = write!(summary, ", {count} times");

@@ -10,7 +10,7 @@ import { googleCalendarUrl } from "./google";
 import { icons, statusIcon } from "./icons";
 import { attachPlaces } from "./places";
 import { el, state, writableCalendars } from "./state";
-import { atMinutes, formatTime, whenLines, isoDate, parseIsoDate, parseTime, startOfDay } from "./time";
+import { atMinutes, dateInput, datePlaceholder, formatTime, whenLines, parseDate, parseTime, startOfDay } from "./time";
 
 export interface DetailsHooks {
   /** What the pane shows with no event: up next, shortcuts. */
@@ -156,7 +156,8 @@ export class Details {
     }
     if (e.writable) {
       const edit = el("div", "d-edit-times");
-      const date = input("input date", isoDate(e.start));
+      const date = input("input date", dateInput(e.start));
+      date.placeholder = datePlaceholder();
       const start = input("input time", e.all_day ? "" : formatTime(e.start));
       const end = input("input time", e.all_day ? "" : formatTime(e.end));
       const allDay = el("label", "check");
@@ -169,7 +170,7 @@ export class Details {
       const commit = () => {
         const cur = this.event;
         if (!cur) return;
-        const day = parseIsoDate(date.value.trim());
+        const day = parseDate(date.value);
         if (!day) {
           date.classList.add("invalid");
           return;

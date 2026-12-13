@@ -117,6 +117,9 @@ pub struct ViewConfig {
     pub first_day_of_week: String,
     /// "24h" (default) | "12h" (AM/PM)
     pub time_format: String,
+    /// "system" (default) | "YYYY-MM-DD" | "DD.MM.YYYY" | "DD/MM/YYYY" | "MM/DD/YYYY" |
+    /// "D MMM YYYY" | "MMM D, YYYY"
+    pub date_format: String,
     pub show_weekends: bool,
     pub show_week_numbers: bool,
     pub show_declined: bool,
@@ -139,6 +142,7 @@ impl Default for ViewConfig {
             default_view: "week".into(),
             first_day_of_week: "system".into(),
             time_format: "24h".into(),
+            date_format: "system".into(),
             show_weekends: true,
             show_week_numbers: false,
             show_declined: true,
@@ -331,6 +335,9 @@ pub fn parse(text: &str) -> Result<Config, toml::de::Error> {
     if cfg.view.time_format != "12h" {
         cfg.view.time_format = "24h".into();
     }
+    if !crate::clock::DATE_FORMATS.contains(&cfg.view.date_format.as_str()) {
+        cfg.view.date_format = "system".into();
+    }
     // Only "circle" changes the today marker; anything else is the rounded square.
     if cfg.ui.today_style != "circle" {
         cfg.ui.today_style = "rounded".into();
@@ -429,6 +436,15 @@ mod tests {
         assert_eq!(old.view.time_format, "24h");
         let ampm = parse("[view]\ntime_format = \"12h\"\n").unwrap();
         assert_eq!(ampm.view.time_format, "12h");
+    }
+
+    #[test]
+    fn date_format_is_system_unless_known() {
+        assert_eq!(Config::default().view.date_format, "system");
+        let odd = parse("[view]\ndate_format = \"YY/MM\"\n").unwrap();
+        assert_eq!(odd.view.date_format, "system");
+        let dots = parse("[view]\ndate_format = \"DD.MM.YYYY\"\n").unwrap();
+        assert_eq!(dots.view.date_format, "DD.MM.YYYY");
     }
 
     #[test]

@@ -17,6 +17,7 @@ export interface Config {
     default_view: View;
     first_day_of_week: "system" | "monday" | "sunday" | "saturday";
     time_format: "12h" | "24h";
+    date_format: "system" | "YYYY-MM-DD" | "DD.MM.YYYY" | "DD/MM/YYYY" | "MM/DD/YYYY" | "D MMM YYYY" | "MMM D, YYYY";
     show_weekends: boolean;
     show_week_numbers: boolean;
     show_declined: boolean;

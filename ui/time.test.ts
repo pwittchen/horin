@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   addMonths,
+  dateInput,
+  datePlaceholder,
+  formatDate,
+  formatDay,
   formatDuration,
+  formatWhen,
   isoDate,
   nextHalfHour,
   parseDate,
@@ -85,6 +90,52 @@ describe("week math", () => {
   it("numbers ISO weeks", () => {
     expect(weekNumber(new Date(2026, 0, 1))).toBe(1);
     expect(weekNumber(new Date(2026, 11, 31))).toBe(53);
+  });
+});
+
+describe("date format", () => {
+  const day = new Date(2026, 11, 4);
+  const cases = [
+    ["YYYY-MM-DD", "2026-12-04", "2026-12-04"],
+    ["DD.MM.YYYY", "04.12.2026", "04.12."],
+    ["DD/MM/YYYY", "04/12/2026", "04/12"],
+    ["MM/DD/YYYY", "12/04/2026", "12/04"],
+    ["D MMM YYYY", "4 Dec 2026", "4 Dec"],
+    ["MMM D, YYYY", "Dec 4, 2026", "Dec 4"],
+  ] as const;
+
+  it.each(cases)("%s writes, shortens and reads back", (format, full, short) => {
+    prefs.dateFormat = format;
+    try {
+      expect(formatDate(day)).toBe(full);
+      expect(dateInput(day)).toBe(full);
+      expect(datePlaceholder()).toBe(format);
+      expect(formatDay(day, true)).toMatch(new RegExp(`^\\S+, ${full.replace(/\./g, "\\.")}$`));
+      expect(formatDay(day)).toMatch(new RegExp(`^\\S+, ${short.replace(/\./g, "\\.")}$`));
+      expect(isoDate(parseDate(dateInput(day), day)!)).toBe("2026-12-04");
+      expect(isoDate(parseDate(short, day)!)).toBe("2026-12-04");
+      expect(formatWhen({ start: day.getTime(), end: addDays(day, 1).getTime(), all_day: true })).toContain(short);
+    } finally {
+      prefs.dateFormat = "system";
+    }
+  });
+
+  it("orders day and month by the format", () => {
+    const today = new Date(2026, 0, 1);
+    try {
+      prefs.dateFormat = "DD/MM/YYYY";
+      expect(isoDate(parseDate("1/2/2026", today)!)).toBe("2026-02-01");
+      prefs.dateFormat = "MM/DD/YYYY";
+      expect(isoDate(parseDate("1/2/2026", today)!)).toBe("2026-01-02");
+    } finally {
+      prefs.dateFormat = "system";
+    }
+  });
+
+  it("keeps the system format in ISO fields", () => {
+    expect(dateInput(day)).toBe("2026-12-04");
+    expect(datePlaceholder()).toBe("YYYY-MM-DD");
+    expect(formatDay(day)).not.toContain("2026");
   });
 });
 

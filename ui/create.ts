@@ -7,7 +7,7 @@ import { Dropdown, type DropdownOption } from "./dropdown";
 import { icons } from "./icons";
 import { attachPlaces } from "./places";
 import { el, state, writableCalendars } from "./state";
-import { addDays, atMinutes, formatTime, isoDate, parseDate, parseTime, startOfDay, weekdayShort } from "./time";
+import { addDays, atMinutes, dateInput, formatTime, parseDate, parseTime, startOfDay, weekdayShort } from "./time";
 
 export interface CreateHooks {
   save: (draft: Draft) => void;
@@ -58,9 +58,9 @@ export class CreatePopover {
 
     // ---- when ----
     let duration = Math.max(5 * 60_000, end - start);
-    const startDate = input("input date", isoDate(start));
+    const startDate = input("input date", dateInput(start));
     const startTime = input("input time", formatTime(start));
-    const endDate = input("input date", isoDate(allDay ? end - 1 : end));
+    const endDate = input("input date", dateInput(allDay ? end - 1 : end));
     const endTime = input("input time", formatTime(end));
     const allDayBox = el("input", "settings-switch");
     allDayBox.type = "checkbox";
@@ -97,17 +97,17 @@ export class CreatePopover {
     const startChanged = () => {
       const s = readStart();
       if (s === null) return;
-      startDate.value = isoDate(s);
+      startDate.value = dateInput(s);
       if (!allDayBox.checked) startTime.value = formatTime(s);
       const e = s + duration;
-      endDate.value = isoDate(allDayBox.checked ? Math.max(s, e - DAY_MS) : e);
+      endDate.value = dateInput(allDayBox.checked ? Math.max(s, e - DAY_MS) : e);
       if (!allDayBox.checked) endTime.value = formatTime(e);
     };
     const endChanged = () => {
       const s = readStart();
       const e = readEnd();
       if (e === null) return;
-      endDate.value = isoDate(allDayBox.checked ? e - 1 : e);
+      endDate.value = dateInput(allDayBox.checked ? e - 1 : e);
       if (!allDayBox.checked) endTime.value = formatTime(e);
       if (s !== null && e > s) duration = e - s;
     };

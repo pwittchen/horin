@@ -13,9 +13,15 @@ export interface Prefs {
   firstDay: number;
   hour12: boolean;
   weekNumbers: boolean;
+  /** How a date is written; "system" follows the locale. */
+  dateFormat: DateFormat;
 }
 
-export const prefs: Prefs = { firstDay: 1, hour12: false, weekNumbers: false };
+/** The date formats of `[view] date_format`; "system" follows the locale. */
+export const DATE_FORMATS = ["YYYY-MM-DD", "DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "D MMM YYYY", "MMM D, YYYY"] as const;
+export type DateFormat = "system" | (typeof DATE_FORMATS)[number];
+
+export const prefs: Prefs = { firstDay: 1, hour12: false, weekNumbers: false, dateFormat: "system" };
 
 interface WeekInfo {
   firstDay: number;
@@ -39,6 +45,8 @@ export function applyPrefs(cfg: Config): void {
   const tf = cfg.view.time_format;
   prefs.hour12 = tf === "12h";
   prefs.weekNumbers = cfg.view.show_week_numbers;
+  const df = cfg.view.date_format;
+  prefs.dateFormat = (DATE_FORMATS as readonly string[]).includes(df) ? df : "system";
 }
 
 // ---- day math (local time) ----
@@ -183,8 +191,56 @@ export function formatDuration(ms: number): string {
   return `${h}h ${r}m`;
 }
 
-/** "Tue, Dec 1" */
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** A date in the chosen format: "24.12.2026", or "24.12." without its year (ISO keeps it).
+ *  Null when the format is "system". */
+function patterned(x: Date, withYear: boolean): string | null {
+  const p = (n: number) => String(n).padStart(2, "0");
+  const [y, m, d] = [x.getFullYear(), x.getMonth(), x.getDate()];
+  switch (prefs.dateFormat) {
+    case "YYYY-MM-DD":
+      return isoDate(x);
+    case "DD.MM.YYYY":
+      return withYear ? `${p(d)}.${p(m + 1)}.${y}` : `${p(d)}.${p(m + 1)}.`;
+    case "DD/MM/YYYY":
+      return withYear ? `${p(d)}/${p(m + 1)}/${y}` : `${p(d)}/${p(m + 1)}`;
+    case "MM/DD/YYYY":
+      return withYear ? `${p(m + 1)}/${p(d)}/${y}` : `${p(m + 1)}/${p(d)}`;
+    case "D MMM YYYY":
+      return withYear ? `${d} ${MONTH_NAMES[m]} ${y}` : `${d} ${MONTH_NAMES[m]}`;
+    case "MMM D, YYYY":
+      return withYear ? `${MONTH_NAMES[m]} ${d}, ${y}` : `${MONTH_NAMES[m]} ${d}`;
+    default:
+      return null;
+  }
+}
+
+/** A date with its year and no weekday: "Dec 24, 2026", or as `[view] date_format` has it. */
+export function formatDate(d: Date | number): string {
+  const x = new Date(d);
+  return patterned(x, true) ?? fmt({ month: "short", day: "numeric", year: "numeric" }, "date").format(x);
+}
+
+/** A date as a text field holds it: the chosen format, `YYYY-MM-DD` when that is "system".
+ *  `parseDate` reads it back. */
+export function dateInput(d: Date | number): string {
+  const x = new Date(d);
+  return patterned(x, true) ?? isoDate(x);
+}
+
+/** What a date field shows while empty: the chosen format, e.g. "DD.MM.YYYY". */
+export function datePlaceholder(): string {
+  return prefs.dateFormat === "system" ? "YYYY-MM-DD" : prefs.dateFormat;
+}
+
+/** "Tue, Dec 1", or the weekday and the chosen date format: "Tue, 01.12." */
 export function formatDay(d: Date | number, withYear = false): string {
+  const x = new Date(d);
+  const own = patterned(x, withYear);
+  // A month spelled in English takes an English weekday; digits keep the locale's.
+  if (own !== null) return `${/[a-z]/i.test(own) ? WEEKDAY_NAMES[x.getDay()] : weekdayShort(x)}, ${own}`;
   return withYear
     ? fmt({ weekday: "short", month: "short", day: "numeric", year: "numeric" }, "dayY").format(d)
     : fmt({ weekday: "short", month: "short", day: "numeric" }, "day").format(d);
@@ -311,8 +367,10 @@ function weekdayIndex(word: string): number {
 }
 
 /**
- * A date typed into Go to Date… (SPEC.md §5.3): `dec 24`, `24 dec`, `2026-12-24`, `12/24`,
- * `+3d`, `-2w`, `+1m`, `today`, `tomorrow`, `yesterday`, `mon`, `next mon`, `last fri`.
+ * A date typed into Go to Date… or a date field (SPEC.md §5.3): `dec 24`, `24 dec`,
+ * `2026-12-24`, `12/24`, `24.12.2026`, `+3d`, `-2w`, `+1m`, `today`, `tomorrow`, `yesterday`,
+ * `mon`, `next mon`, `last fri`. Whether `1/2` is the 1st of February or January 2nd follows
+ * `[view] date_format`, and the locale when that is "system".
  */
 export function parseDate(text: string, today = new Date()): Date | null {
   const s = text.trim().toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ");
@@ -361,11 +419,12 @@ export function parseDate(text: string, today = new Date()): Date | null {
       day = Number(n[1]);
       year = n[3] ? Number(n[3]) : null;
     } else {
-      const slash = /^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?$/.exec(s);
+      const slash = /^(\d{1,2})[/.](\d{1,2})(?:\.|[/.](\d{2,4}))?$/.exec(s);
       if (slash) {
-        // Month first for 12h locales (US style), day first otherwise.
+        // The chosen format decides the order; without one, month first for US-style locales.
         const [a, b] = [Number(slash[1]), Number(slash[2])];
-        const us = localeFirstDay() === 0;
+        const f = prefs.dateFormat;
+        const us = f === "MM/DD/YYYY" || f === "MMM D, YYYY" || ((f === "system" || f === "YYYY-MM-DD") && localeFirstDay() === 0);
         month = (us ? a : b) - 1;
         day = us ? b : a;
         year = slash[3] ? Number(slash[3].length === 2 ? `20${slash[3]}` : slash[3]) : null;
