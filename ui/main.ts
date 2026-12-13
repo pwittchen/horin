@@ -205,7 +205,8 @@ function closePopovers(): void {
 /** Whether a click on empty grid space should only close what is open. */
 function dismissing(): boolean {
   if (performance.now() - lastDismiss < 300) return true;
-  return details.open || create.open;
+  // A hidden right pane shows no event, whatever it last held.
+  return (state.cfg.ui.details_visible && details.open) || create.open;
 }
 
 let renderSeq = 0;
@@ -369,7 +370,11 @@ async function renderYear(seq: number, first: Date, days: number, dir?: "next" |
 
 /** Keeps the details panel in step: the selected event, or in Day view the next one. */
 function refreshDetails(): void {
-  if (!state.cfg.ui.details_visible) return;
+  if (!state.cfg.ui.details_visible) {
+    // Nothing is shown in a hidden pane: an event left in it would swallow the next click.
+    if (details.open) details.hide();
+    return;
+  }
   if (state.selected) {
     const e = state.events.get(state.selected);
     if (e) details.show(e);
