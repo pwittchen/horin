@@ -5,7 +5,7 @@ import { api, on, type CalEvent, type Config, type MainRequest, type PopoverData
 import { icons } from "./icons";
 import { el } from "./state";
 import { applyThemeColors, clearThemeColors, effectiveMode, onlyVariant, pickSection } from "./theme";
-import { applyPrefs, formatTime, relative } from "./time";
+import { applyPrefs, formatTime, relative, setLocale } from "./time";
 
 const root = document.getElementById("mb")!;
 let cfg: Config | null = null;
@@ -128,6 +128,7 @@ async function start(): Promise<void> {
   cfg = b.config;
   theme = b.theme;
   appearance = b.appearance;
+  setLocale(b.locale);
   applyPrefs(cfg);
   applyTheme();
   await load();

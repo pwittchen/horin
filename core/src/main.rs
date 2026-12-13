@@ -106,6 +106,7 @@ fn main() {
                 });
             }
             update::start_background_checks(&handle);
+            notify::setup(&handle);
             Ok(())
         })
         .on_window_event(on_window_event)

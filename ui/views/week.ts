@@ -56,7 +56,10 @@ export class TimeGrid {
   private lane: HTMLElement | null = null;
   private laneRows = 0;
   /** Keeps the rows above the grid as wide as the grid when its scroll bar takes room. */
-  private readonly scrollbar = new ResizeObserver(() => this.fitScrollbar());
+  private readonly scrollbar = new ResizeObserver(() => {
+    this.fitScrollbar();
+    this.fitHours();
+  });
 
   constructor(private readonly hooks: GridHooks) {
     this.root.style.display = "contents";
@@ -83,6 +86,7 @@ export class TimeGrid {
     this.scrollbar.disconnect();
     this.scrollbar.observe(this.scroller);
     this.fitScrollbar();
+    this.fitHours();
     if (scroll || first) this.scrollInitial();
     else this.scroller.scrollTop = previousTop;
     this.updateNow();
@@ -95,6 +99,22 @@ export class TimeGrid {
     if (!this.scroller?.isConnected) return;
     const width = this.scroller.offsetWidth - this.scroller.clientWidth;
     this.root.style.setProperty("--scrollbar", `${Math.max(0, width)}px`);
+  }
+
+  /** With `[view] visible_hours`, makes the hours as tall as it takes for that many to fill
+   *  the grid's height, keeping the hour at the top of the grid in place. */
+  fitHours(): void {
+    const n = state.cfg.view.visible_hours;
+    if (!n || !this.scroller?.isConnected) return;
+    const height = this.scroller.clientHeight;
+    if (height <= 0) return;
+    const hour = Math.max(16, height / n);
+    const root = document.documentElement;
+    const before = parseFloat(getComputedStyle(root).getPropertyValue("--hour")) || hour;
+    if (Math.abs(before - hour) < 0.25) return;
+    const top = this.scroller.scrollTop;
+    root.style.setProperty("--hour", `${hour}px`);
+    this.scroller.scrollTop = (top / before) * hour;
   }
 
   private days(): Date[] {

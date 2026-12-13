@@ -23,20 +23,43 @@ export type DateFormat = "system" | (typeof DATE_FORMATS)[number];
 
 export const prefs: Prefs = { firstDay: 1, hour12: false, weekNumbers: false, dateFormat: "system" };
 
+/** The Mac's language and region (`de-DE`), from the backend: the web view only knows the
+ *  languages horin is translated into, so on a German Mac it says `en-US`. Undefined until
+ *  set: the web view's own. */
+let systemLocale: string | undefined;
+
+/** Uses `tag` for dates written the system's way; an invalid tag is ignored. */
+export function setLocale(tag: string | null | undefined): void {
+  let next: string | undefined;
+  try {
+    next = tag ? Intl.getCanonicalLocales(tag)[0] : undefined;
+  } catch {
+    next = undefined;
+  }
+  if (next === systemLocale) return;
+  systemLocale = next;
+  fmtCache.clear();
+}
+
+/** The locale dates follow: the Mac's, else the web view's. */
+export function locale(): string {
+  return systemLocale ?? navigator.language;
+}
+
 interface WeekInfo {
   firstDay: number;
 }
 
 /** The locale's first day of the week, 0 = Sunday. */
-export function localeFirstDay(locale = navigator.language): number {
+export function localeFirstDay(tag = locale()): number {
   try {
-    const loc = new Intl.Locale(locale) as Intl.Locale & { weekInfo?: WeekInfo; getWeekInfo?: () => WeekInfo };
+    const loc = new Intl.Locale(tag) as Intl.Locale & { weekInfo?: WeekInfo; getWeekInfo?: () => WeekInfo };
     const info = loc.getWeekInfo?.() ?? loc.weekInfo;
     if (info?.firstDay) return info.firstDay % 7;
   } catch {
     // fall through
   }
-  return /^en-(US|CA)|^ja|^ko|^zh-TW|^he|^pt-BR/.test(locale) ? 0 : 1;
+  return /^en-(US|CA)|^ja|^ko|^zh-TW|^he|^pt-BR/.test(tag) ? 0 : 1;
 }
 
 export function applyPrefs(cfg: Config): void {
@@ -156,7 +179,7 @@ function fmt(options: Intl.DateTimeFormatOptions, key: string): Intl.DateTimeFor
   const k = `${key}|${prefs.hour12}`;
   let f = fmtCache.get(k);
   if (!f) {
-    f = new Intl.DateTimeFormat(undefined, options);
+    f = new Intl.DateTimeFormat(systemLocale, options);
     fmtCache.set(k, f);
   }
   return f;

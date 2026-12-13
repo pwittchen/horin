@@ -181,10 +181,12 @@ URL with `open`. Zoom links are rewritten to `zoommtg://` when the Zoom app is i
 The layout follows Notion Calendar. Three regions, left to right:
 1. **Sidebar** (shown by default, toggle `⌘\`): mini month, then calendars grouped by account,
    then the time zones the user added, then `Settings` and the appearance switch at the bottom.
+   While a check found a newer version (not skipped), an `Update` button shows there too; it
+   offers the update again. Once one is installed, it reads `Restart`.
 2. **Calendar grid** (always present).
 3. **Right pane** (shown by default, toggle `⌘⌥\`, `[ui] details_visible`): the selected
    event's details. With no event selected it shows the upcoming events (unless `[ui] show_upcoming = false`)
-   and useful shortcuts. The upcoming events sit under headings (unless `[ui] group_upcoming = false`):
+   and useful shortcuts (unless `[ui] show_shortcuts = false`). The upcoming events sit under headings (unless `[ui] group_upcoming = false`):
    Today, Tomorrow, This weekend (the coming Saturday and Sunday), Later this week, Next week,
    Later this month, Later; under Today and Tomorrow a row shows only the time.
    `Esc` deselects. Its width is resizable by dragging its edge (`[ui] details_width`).
@@ -514,8 +516,11 @@ block stays in the grid behind it). Every field is in view, each with a label:
 - Checked at every minute tick and on wake, for the calendars shown in the sidebar. Declined
   and cancelled events are skipped. Each alert is shown once; alerts missed by more than
   10 minutes (the Mac was asleep) are dropped rather than shown late.
-- Sent through Notification Center with the app's icon (as in zora); clicking one brings horin
-  forward. macOS asks for permission the first time.
+- Sent through `UNUserNotificationCenter`, so horin is listed in System Settings →
+  Notifications; clicking one brings horin forward, and they show while horin is in front too.
+  macOS asks for permission at launch the first time (and when notifications are turned on).
+  `Send Test Alert` explains when they are turned off and opens horin's Notifications settings.
+  Development builds, which run outside an app bundle, fall back to `NSUserNotificationCenter`.
 - `[notifications] enabled` (Settings → Calendar, "Show notifications for event alerts"), on by
   default. Calendar.app may notify for the same alerts; turn one of them off to avoid doubles.
 
@@ -594,12 +599,15 @@ show_weather = false          # current weather at the Mac's location, above the
 weather_unit = "system"       # "system" (macOS setting) | "celsius" | "fahrenheit"
 transparency = false          # see-through window: side panes clearly, the middle slightly
 zoom = 100                    # size of the whole interface in percent (70–160); ⌘+ / ⌘- / ⌘0
+sidebar_text_size = 100       # text in the sidebar and the right pane, in percent of zoom (80–140)
+calendar_text_size = 100      # text in the calendar views, in percent of zoom (80–140)
+show_shortcuts = true         # "Useful shortcuts" in the right pane while no event is selected
 
 [view]
 default_view = "week"          # "day" | "week" | "month" | "year" — also the last-used view is restored
 first_day_of_week = "system"   # "system" | "monday" | "sunday" | "saturday"
 time_format = "24h"           # "24h" (default) | "12h" (AM/PM)
-date_format = "system"        # "system" | "YYYY-MM-DD" | "DD.MM.YYYY" | "DD/MM/YYYY" | "MM/DD/YYYY" | "D MMM YYYY" | "MMM D, YYYY"
+date_format = "system"        # "system" (the Mac's language and region) | "YYYY-MM-DD" | "DD.MM.YYYY" | "DD/MM/YYYY" | "MM/DD/YYYY" | "D MMM YYYY" | "MMM D, YYYY"
 show_weekends = true
 show_week_numbers = false
 show_declined = true
@@ -609,6 +617,7 @@ expand_all_day = false         # show every row of the all-day lane instead of 3
 all_day_sort = "title"         # all-day events of the same day and length: "title" (alphabetical) | "created" (oldest first)
 day_start_hour = 8
 hour_height = 48
+visible_hours = 0              # hours the Day and Week views fit in their height (4–24); 0 = use hour_height
 secondary_timezone = ""        # IANA name, e.g. "America/New_York"; empty = off
 
 [calendars]
@@ -653,7 +662,9 @@ enabled = true                # event alerts as macOS notifications (8.5)
   in the kayet style. Tabs:
   - **General:** dock icon, launch at login, global shortcut, updates (`Check Now…`, with
     when horin last checked and whether it is up to date).
-  - **Appearance:** theme, mode, text size.
+  - **Appearance:** theme, mode, text size (the whole window, then the sidebars and the
+    calendar on their own), visible hours or hour height, useful shortcuts.
+  - Each setting explains itself in a tooltip on hover.
   - **Calendar:** default view, first day of week, time format, weekends, week numbers,
     declined events, day start, secondary time zone, default calendar, duration (with quick
     buttons for 15, 30 and 60 minutes), alert (with `Send Test Alert`, which shows a sample
@@ -791,7 +802,9 @@ follows changes made from a terminal when the window gets focus.
 ## 12. App Updates, About, Changelog
 Same behavior as kayet (SPEC §4.5–4.7): a GitHub Releases check for `pwittchen/horin` ~10 s
 after launch and daily, `Check for Updates…`, an Update / Skip / Later dialog, Developer ID team
-verification before replacing the app, and What's New once after an update. About shows the
+verification before replacing the app, and What's New once after an update. The update swaps
+the bundle's `Contents` and keeps the `.app` folder itself, so an app pinned in the Dock stays
+one icon. About shows the
 logo, version, `Check for Updates…`, tagline "Time, on your terms." and links (website, source
 code); What's New is in the Help menu, not in About.
 

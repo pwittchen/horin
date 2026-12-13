@@ -27,12 +27,13 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 objc2 = "0.6"
 block2 = "0.6"
 objc2-event-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "EKAlarm", "EKCalendar", "EKCalendarItem", "EKEvent", "EKEventStore", "EKObject", "EKParticipant", "EKRecurrenceEnd", "EKRecurrenceRule", "EKRecurrenceDayOfWeek", "EKSource", "EKStructuredLocation", "EKTypes", "EKError"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSDate", "NSDictionary", "NSError", "NSNotification", "NSObject", "NSString", "NSURL", "NSUserDefaults", "NSValue", "NSTimeZone", "NSPredicate", "NSOperation", "NSAttributedString", "NSRunLoop", "NSCalendar", "NSSet", "NSEnumerator", "NSGeometry", "NSData"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSDate", "NSDictionary", "NSError", "NSNotification", "NSObject", "NSString", "NSURL", "NSUserDefaults", "NSValue", "NSTimeZone", "NSLocale", "NSPredicate", "NSOperation", "NSAttributedString", "NSRunLoop", "NSCalendar", "NSSet", "NSEnumerator", "NSGeometry", "NSData"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSApplication", "NSWindow", "NSView", "NSResponder", "NSColor", "NSColorSpace", "NSFont", "NSFontDescriptor", "NSStatusItem", "NSStatusBar", "NSStatusBarButton", "NSButton", "NSControl", "NSAttributedString", "NSWorkspace", "NSAccessibility", "NSRunningApplication", "NSCell", "NSButtonCell", "NSActionCell", "NSGraphics", "NSStringDrawing", "NSImage"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGColor", "CGColorSpace", "CGColorConversionInfo"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
 security-framework = "3"
 mac-notification-sys = "0.6"
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 objc2-core-location = { version = "0.3", default-features = false, features = ["std", "block2", "CLLocation", "CLLocationManager", "CLLocationManagerDelegate", "CLGeocoder", "CLPlacemark"] }
 objc2-map-kit = { version = "0.3", default-features = false, features = ["std", "block2", "MKLocalSearch", "MKLocalSearchRequest", "MKLocalSearchResponse", "MKMapItem", "MKPlacemark", "MKTypes"] }
 

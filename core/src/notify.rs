@@ -1,6 +1,7 @@
 //! Event notifications (SPEC.md §8.5): each event's own alerts (the alarms set in the calendar)
 //! shown through Notification Center when they come due. Checked at every minute tick and on
 //! wake, for the calendars shown in the sidebar. `[notifications] enabled` turns them off.
+//! They go through `UNUserNotificationCenter`, which asks for permission at launch.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -173,9 +174,22 @@ pub fn check(app: &AppHandle) {
     });
 }
 
+/// What became of a test alert, for Settings to explain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TestResult {
+    Sent,
+    /// Notifications are turned off for horin in System Settings.
+    Denied,
+}
+
 /// Shows a sample alert (Settings → Calendar → Send Test Alert), whether or not
-/// `[notifications] enabled` is on: it tells whether macOS lets horin's alerts through.
-pub fn test(app: &AppHandle) {
+/// `[notifications] enabled` is on: it tells whether macOS lets horin's alerts through. Asks
+/// for permission first when macOS hasn't yet.
+pub async fn test(app: &AppHandle) -> TestResult {
+    if permission(app, true).await == Permission::Denied {
+        return TestResult::Denied;
+    }
     let state = app.state::<AppState>();
     let (hour12, minutes) = {
         let cfg = lock(&state.config);
@@ -201,21 +215,71 @@ pub fn test(app: &AppHandle) {
             ),
         },
     );
+    TestResult::Sent
 }
 
-/// Sent straight through `NSUserNotificationCenter`, with the app icon pinned, as in zora: the
-/// attributed app is Terminal in dev builds.
+/// Whether macOS lets horin show notifications.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Permission {
+    Allowed,
+    Denied,
+    /// Not asked yet, or horin doesn't run from its app bundle (a development build).
+    Unknown,
+}
+
+/// Sets up Notification Center at launch: alerts show while horin is in front too, a click
+/// on one brings horin forward, and with `[notifications] enabled` on, macOS asks for
+/// permission the first time (which also lists horin in System Settings → Notifications).
+pub fn setup(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    center::setup(app);
+    if lock(&app.state::<AppState>().config).notifications.enabled {
+        ask(app);
+    }
+}
+
+/// Asks for permission in the background (`[notifications] enabled` was turned on).
+pub fn ask(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        permission(&app, true).await;
+    });
+}
+
+/// Whether horin may show notifications; with `ask`, macOS asks the user when it hasn't yet.
+pub async fn permission(app: &AppHandle, ask: bool) -> Permission {
+    #[cfg(target_os = "macos")]
+    {
+        center::permission(app, ask).await
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, ask);
+        Permission::Unknown
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn show(app: &AppHandle, n: Note) {
+    if center::available() {
+        center::show(&n);
+    } else {
+        legacy_show(app, n);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show(_app: &AppHandle, _n: Note) {}
+
+/// A development build runs outside an app bundle, where the User Notifications framework
+/// refuses to work: there it goes through the older `NSUserNotificationCenter`, attributed
+/// to Terminal.
+#[cfg(target_os = "macos")]
+fn legacy_show(app: &AppHandle, n: Note) {
     use std::sync::Once;
     static APP: Once = Once::new();
     APP.call_once(|| {
-        let id = if tauri::is_dev() {
-            "com.apple.Terminal"
-        } else {
-            app.config().identifier.as_str()
-        };
-        if let Err(e) = mac_notification_sys::set_application(id) {
+        if let Err(e) = mac_notification_sys::set_application("com.apple.Terminal") {
             eprintln!("horin: notification app not set: {e}");
         }
     });
@@ -233,10 +297,7 @@ fn show(app: &AppHandle, n: Note) {
     });
 }
 
-#[cfg(not(target_os = "macos"))]
-fn show(_app: &AppHandle, _n: Note) {}
-
-/// The app icon as a file, since Notification Center loads it by path.
+/// The app icon as a file, since the older Notification Center loads it by path.
 #[cfg(target_os = "macos")]
 fn app_icon(dir: &std::path::Path) -> Option<std::path::PathBuf> {
     static ICON: &[u8] = include_bytes!("../icons/128x128@2x.png");
@@ -246,6 +307,187 @@ fn app_icon(dir: &std::path::Path) -> Option<std::path::PathBuf> {
     }
     std::fs::create_dir_all(dir).ok()?;
     std::fs::write(&path, ICON).ok().map(|()| path)
+}
+
+/// `UNUserNotificationCenter`: the notification API macOS registers apps with. The older
+/// `NSUserNotificationCenter` never asks for permission, so horin never showed up in System
+/// Settings → Notifications and macOS dropped its alerts.
+#[cfg(target_os = "macos")]
+mod center {
+    use std::sync::{Mutex, OnceLock};
+
+    use block2::{DynBlock, RcBlock};
+    use objc2::rc::Retained;
+    use objc2::runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject};
+    use objc2::{AllocAnyThread, define_class, msg_send};
+    use objc2_foundation::{NSError, NSString};
+    use objc2_user_notifications::{
+        UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent,
+        UNNotification, UNNotificationPresentationOptions, UNNotificationRequest,
+        UNNotificationResponse, UNNotificationSettings, UNNotificationSound,
+        UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    };
+    use tauri::AppHandle;
+    use tokio::sync::oneshot::Receiver;
+
+    use super::{Note, Permission};
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+
+    define_class!(
+        /// Shows alerts while horin is the active app (macOS hides them otherwise) and brings
+        /// horin forward when one is clicked.
+        #[unsafe(super(NSObject))]
+        #[name = "HorinNotificationDelegate"]
+        struct Delegate;
+
+        unsafe impl NSObjectProtocol for Delegate {}
+
+        unsafe impl UNUserNotificationCenterDelegate for Delegate {
+            #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
+            fn will_present(
+                &self,
+                _center: &UNUserNotificationCenter,
+                _notification: &UNNotification,
+                handler: &DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
+            ) {
+                handler.call((UNNotificationPresentationOptions::Banner
+                    | UNNotificationPresentationOptions::List
+                    | UNNotificationPresentationOptions::Sound,));
+            }
+
+            #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
+            fn did_receive(
+                &self,
+                _center: &UNUserNotificationCenter,
+                _response: &UNNotificationResponse,
+                handler: &DynBlock<dyn Fn()>,
+            ) {
+                if let Some(app) = APP.get() {
+                    let main = app.clone();
+                    let _ = app.run_on_main_thread(move || crate::windows::open_main(&main, None));
+                }
+                handler.call(());
+            }
+        }
+    );
+
+    /// Whether horin runs from its app bundle: the framework throws without one.
+    pub fn available() -> bool {
+        static BUNDLED: OnceLock<bool> = OnceLock::new();
+        *BUNDLED.get_or_init(|| {
+            !tauri::is_dev()
+                && std::env::current_exe()
+                    .is_ok_and(|p| p.to_string_lossy().contains(".app/Contents/MacOS/"))
+        })
+    }
+
+    fn center() -> Option<Retained<UNUserNotificationCenter>> {
+        available().then(UNUserNotificationCenter::currentNotificationCenter)
+    }
+
+    pub fn setup(app: &AppHandle) {
+        let _ = APP.set(app.clone());
+        let Some(center) = center() else {
+            return;
+        };
+        // SAFETY: NSObject's plain `init` on a class without instance variables.
+        let delegate: Retained<Delegate> =
+            unsafe { msg_send![super(Delegate::alloc().set_ivars(())), init] };
+        center.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+        // The center holds its delegate weakly; this one lives as long as the app.
+        std::mem::forget(delegate);
+    }
+
+    /// The objects of the framework aren't `Send`: each call is started in a plain function
+    /// and only its answer is awaited.
+    pub async fn permission(_app: &AppHandle, ask: bool) -> Permission {
+        let Some(status) = settings() else {
+            return Permission::Unknown;
+        };
+        match status.await.unwrap_or(UNAuthorizationStatus::NotDetermined) {
+            UNAuthorizationStatus::Denied => Permission::Denied,
+            UNAuthorizationStatus::NotDetermined if ask => match request() {
+                Some(granted) => {
+                    if granted.await.unwrap_or(false) {
+                        Permission::Allowed
+                    } else {
+                        Permission::Denied
+                    }
+                }
+                None => Permission::Unknown,
+            },
+            UNAuthorizationStatus::NotDetermined => Permission::Unknown,
+            _ => Permission::Allowed,
+        }
+    }
+
+    fn settings() -> Option<Receiver<UNAuthorizationStatus>> {
+        let center = center()?;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let tx = Mutex::new(Some(tx));
+        let block = RcBlock::new(move |settings: std::ptr::NonNull<UNNotificationSettings>| {
+            // SAFETY: the framework hands over a valid settings object.
+            let status = unsafe { settings.as_ref() }.authorizationStatus();
+            if let Some(tx) = tx.lock().ok().and_then(|mut t| t.take()) {
+                let _ = tx.send(status);
+            }
+        });
+        center.getNotificationSettingsWithCompletionHandler(&block);
+        Some(rx)
+    }
+
+    fn request() -> Option<Receiver<bool>> {
+        let center = center()?;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let tx = Mutex::new(Some(tx));
+        let block = RcBlock::new(move |granted: Bool, error: *mut NSError| {
+            // SAFETY: null or a valid error from the framework.
+            if let Some(error) = unsafe { error.as_ref() } {
+                eprintln!(
+                    "horin: notification permission: {}",
+                    error.localizedDescription()
+                );
+            }
+            if let Some(tx) = tx.lock().ok().and_then(|mut t| t.take()) {
+                let _ = tx.send(granted.as_bool());
+            }
+        });
+        center.requestAuthorizationWithOptions_completionHandler(
+            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+            &block,
+        );
+        Some(rx)
+    }
+
+    pub fn show(n: &Note) {
+        let Some(center) = center() else {
+            return;
+        };
+        let content = UNMutableNotificationContent::new();
+        content.setTitle(&NSString::from_str(&n.title));
+        content.setBody(&NSString::from_str(&n.body));
+        content.setSound(Some(&UNNotificationSound::defaultSound()));
+        let id = NSString::from_str(&format!(
+            "horin-{}-{}",
+            crate::clock::now_ms(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let request =
+            UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
+        let done = RcBlock::new(|error: *mut NSError| {
+            // SAFETY: null or a valid error from the framework.
+            if let Some(error) = unsafe { error.as_ref() } {
+                eprintln!(
+                    "horin: notification failed: {}",
+                    error.localizedDescription()
+                );
+            }
+        });
+        center.addNotificationRequest_withCompletionHandler(&request, Some(&done));
+    }
+
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 }
 
 #[cfg(test)]

@@ -12,7 +12,7 @@ export type Access = "not-determined" | "denied" | "restricted" | "write-only" |
 
 export interface Config {
   app: { show_in_dock: boolean; launch_at_login: boolean; global_shortcut: string; keep_window_alive: boolean };
-  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; details_width: number; show_upcoming: boolean; group_upcoming: boolean; upcoming_side: "left" | "right"; calendars_side: "left" | "right"; today_style: "rounded" | "circle"; time_zones: string[]; show_weather: boolean; weather_unit: WeatherUnit | "system"; transparency: boolean; zoom: number };
+  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; details_width: number; show_upcoming: boolean; group_upcoming: boolean; upcoming_side: "left" | "right"; calendars_side: "left" | "right"; today_style: "rounded" | "circle"; time_zones: string[]; show_weather: boolean; weather_unit: WeatherUnit | "system"; transparency: boolean; zoom: number; sidebar_text_size: number; calendar_text_size: number; show_shortcuts: boolean };
   view: {
     default_view: View;
     first_day_of_week: "system" | "monday" | "sunday" | "saturday";
@@ -27,6 +27,8 @@ export interface Config {
     all_day_sort: "title" | "created";
     day_start_hour: number;
     hour_height: number;
+    /** Hours the Day and Week views fit in their height (4–24); 0: `hour_height` instead. */
+    visible_hours: number;
     secondary_timezone: string;
   };
   calendars: { hidden: string[]; excluded: string[]; default: string };
@@ -204,6 +206,8 @@ export interface Boot {
   version: string;
   today: string;
   time_zone: string;
+  /** The Mac's language and region, e.g. "de-DE". */
+  locale: string;
 }
 
 export interface AccessInfo {
@@ -270,6 +274,8 @@ export interface UpdateStatus {
   last_checked: number | null;
   /** The newer version that check found, if any. */
   available: string | null;
+  /** That version was skipped (Skip This Version). */
+  skipped: boolean;
   current: string;
 }
 
@@ -302,7 +308,7 @@ export const api = {
   openInCalendar: (id: string) => invoke<void>("open_in_calendar", { id }),
   weather: (unit: string) => invoke<WeatherReport>("weather", { unit }),
   locationAccess: (ask: boolean) => invoke<LocationAccess>("location_access", { ask }),
-  openSystemSettings: (pane: "privacy" | "location" | "accounts") => invoke<void>("open_system_settings", { pane }),
+  openSystemSettings: (pane: "privacy" | "location" | "accounts" | "notifications") => invoke<void>("open_system_settings", { pane }),
   getConfig: () => invoke<Config>("get_config"),
   setConfig: (cfg: Config) => invoke<void>("set_config", { cfg }),
   setSession: (view: string, date: string) => invoke<void>("set_session", { view, date }),
@@ -333,7 +339,8 @@ export const api = {
   restartApp: () => invoke<void>("restart_app"),
   updateStatus: () => invoke<UpdateStatus>("update_status"),
   defaultConfig: () => invoke<Config>("default_config"),
-  testNotification: () => invoke<void>("test_notification"),
+  /** "denied": notifications are off for horin in System Settings. */
+  testNotification: () => invoke<"sent" | "denied">("test_notification"),
 };
 
 /** Listens to a backend event; returns the function that stops listening. */

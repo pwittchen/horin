@@ -85,7 +85,16 @@ pub struct UiConfig {
     pub transparency: bool,
     /// Size of the whole interface, in percent (70–160); `⌘+` / `⌘-` change it.
     pub zoom: u32,
+    /// Text in the sidebar and the right pane, in percent of `zoom` (80–140).
+    pub sidebar_text_size: u32,
+    /// Text in the calendar (the day, week, month and year views), in percent of `zoom` (80–140).
+    pub calendar_text_size: u32,
+    /// The "Useful shortcuts" list in the right pane, shown while no event is selected.
+    pub show_shortcuts: bool,
 }
+
+/// The sizes `[ui] sidebar_text_size` and `calendar_text_size` take, in percent.
+pub const TEXT_SIZE_RANGE: std::ops::RangeInclusive<u32> = 80..=140;
 
 /// The sizes `[ui] zoom` takes, in percent.
 pub const ZOOM_RANGE: std::ops::RangeInclusive<u32> = 70..=160;
@@ -109,6 +118,9 @@ impl Default for UiConfig {
             weather_unit: "system".into(),
             transparency: false,
             zoom: 100,
+            sidebar_text_size: 100,
+            calendar_text_size: 100,
+            show_shortcuts: true,
         }
     }
 }
@@ -141,9 +153,15 @@ pub struct ViewConfig {
     pub all_day_sort: String,
     pub day_start_hour: u32,
     pub hour_height: u32,
+    /// How many hours the Day and Week views fit in their height (4–24); 0 = off, the hours
+    /// are `hour_height` tall.
+    pub visible_hours: u32,
     /// IANA name; empty = off.
     pub secondary_timezone: String,
 }
+
+/// The values `[view] visible_hours` takes besides 0 (off).
+pub const VISIBLE_HOURS: std::ops::RangeInclusive<u32> = 4..=24;
 
 impl Default for ViewConfig {
     fn default() -> Self {
@@ -161,6 +179,7 @@ impl Default for ViewConfig {
             all_day_sort: "title".into(),
             day_start_hour: 8,
             hour_height: 48,
+            visible_hours: 0,
             secondary_timezone: String::new(),
         }
     }
@@ -377,6 +396,15 @@ pub fn parse(text: &str) -> Result<Config, toml::de::Error> {
         cfg.view.all_day_sort = "title".into();
     }
     cfg.ui.zoom = cfg.ui.zoom.clamp(*ZOOM_RANGE.start(), *ZOOM_RANGE.end());
+    let text = |v: u32| v.clamp(*TEXT_SIZE_RANGE.start(), *TEXT_SIZE_RANGE.end());
+    cfg.ui.sidebar_text_size = text(cfg.ui.sidebar_text_size);
+    cfg.ui.calendar_text_size = text(cfg.ui.calendar_text_size);
+    if cfg.view.visible_hours != 0 {
+        cfg.view.visible_hours = cfg
+            .view
+            .visible_hours
+            .clamp(*VISIBLE_HOURS.start(), *VISIBLE_HOURS.end());
+    }
     Ok(cfg)
 }
 
@@ -517,6 +545,36 @@ mod tests {
         let set = parse("[ui]\nzoom = 120\n[view]\nall_day_sort = \"created\"\n").unwrap();
         assert_eq!(set.ui.zoom, 120);
         assert_eq!(set.view.all_day_sort, "created");
+    }
+
+    #[test]
+    fn text_sizes_shortcuts_and_visible_hours() {
+        let cfg = Config::default();
+        assert_eq!(cfg.ui.sidebar_text_size, 100);
+        assert_eq!(cfg.ui.calendar_text_size, 100);
+        assert!(cfg.ui.show_shortcuts);
+        assert_eq!(cfg.view.visible_hours, 0);
+        let odd = parse(
+            "[ui]\nsidebar_text_size = 10\ncalendar_text_size = 500\n[view]\nvisible_hours = 2\n",
+        )
+        .unwrap();
+        assert_eq!(odd.ui.sidebar_text_size, 80);
+        assert_eq!(odd.ui.calendar_text_size, 140);
+        assert_eq!(odd.view.visible_hours, 4);
+        let set = parse(
+            "[ui]\nsidebar_text_size = 120\nshow_shortcuts = false\n[view]\nvisible_hours = 10\n",
+        )
+        .unwrap();
+        assert_eq!(set.ui.sidebar_text_size, 120);
+        assert!(!set.ui.show_shortcuts);
+        assert_eq!(set.view.visible_hours, 10);
+        assert_eq!(
+            parse("[view]\nvisible_hours = 99\n")
+                .unwrap()
+                .view
+                .visible_hours,
+            24
+        );
     }
 
     #[test]

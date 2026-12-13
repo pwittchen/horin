@@ -53,6 +53,16 @@ interface NumberSpec {
 /** The sizes of `[ui] zoom`, in percent; `⌘+` / `⌘-` step through them. */
 export const ZOOM = { min: 70, max: 160, step: 10 };
 
+/** `[ui] sidebar_text_size` and `calendar_text_size`, in percent. */
+const TEXT_SIZES = { min: 80, max: 140, step: 10 };
+
+/** `[view] visible_hours` besides 0 (off). */
+export const VISIBLE_HOURS = { min: 4, max: 24 };
+
+function textSizes(): DropdownOption[] {
+  return range(TEXT_SIZES.min, TEXT_SIZES.max, TEXT_SIZES.step).map((z) => [String(z), z === 100 ? "100% (default)" : `${z}%`]);
+}
+
 /** The quick choices beside the default duration, in minutes. */
 const QUICK_DURATIONS = [15, 30, 60];
 
@@ -207,6 +217,7 @@ export class Settings {
   private general(): HTMLElement[] {
     const updates = el("button", "btn small", "Check Now…");
     updates.type = "button";
+    updates.title = "Look for a new version of horin now";
     updates.addEventListener("click", () => this.cb.checkUpdates());
     // When horin last checked and what it found, beside the button.
     const status = el("span", "status-line", "…");
@@ -270,6 +281,8 @@ export class Settings {
         (c) => String(c.ui.zoom),
         (c, v) => (c.ui.zoom = Number(v)),
       ),
+      this.select("Sidebar text size", textSizes(), (c) => String(c.ui.sidebar_text_size), (c, v) => (c.ui.sidebar_text_size = Number(v))),
+      this.select("Calendar text size", textSizes(), (c) => String(c.ui.calendar_text_size), (c, v) => (c.ui.calendar_text_size = Number(v))),
       this.toggle("Transparency", (c) => c.ui.transparency, (c, v) => (c.ui.transparency = v)),
       this.toggle("Show sidebar", (c) => c.ui.sidebar_visible, (c, v) => (c.ui.sidebar_visible = v)),
       this.toggle("Show right pane", (c) => c.ui.details_visible, (c, v) => (c.ui.details_visible = v)),
@@ -309,6 +322,7 @@ export class Settings {
         (c) => c.ui.group_upcoming,
         (c, v) => (c.ui.group_upcoming = v),
       ),
+      this.toggle("Show useful shortcuts", (c) => c.ui.show_shortcuts, (c, v) => (c.ui.show_shortcuts = v)),
       this.select(
         "Today marker",
         [
@@ -318,7 +332,13 @@ export class Settings {
         (c) => c.ui.today_style,
         (c, v) => (c.ui.today_style = v as Config["ui"]["today_style"]),
       ),
-      this.number("Hour height (px)", { min: 32, max: 96, step: 4 }, (c) => c.view.hour_height, (c, v) => (c.view.hour_height = v)),
+      this.select(
+        "Visible hours",
+        [["0", "Off (use hour height)"], ...range(VISIBLE_HOURS.min, VISIBLE_HOURS.max, 1).map((h): DropdownOption => [String(h), `${h} hours`])],
+        (c) => String(c.view.visible_hours),
+        (c, v) => (c.view.visible_hours = Number(v)),
+      ),
+      this.hourHeight(),
       this.fileNote(),
     ];
   }
@@ -686,6 +706,18 @@ export class Settings {
     return row;
   }
 
+  /** The hour height, which doesn't apply while a number of visible hours sizes them. */
+  private hourHeight(): HTMLElement {
+    const row = this.number("Hour height (px)", { min: 32, max: 96, step: 4 }, (c) => c.view.hour_height, (c, v) => (c.view.hour_height = v));
+    const input = row.querySelector("input")!;
+    this.syncs.push(() => {
+      const fitted = this.cfg.view.visible_hours > 0;
+      input.disabled = fitted;
+      row.classList.toggle("disabled", fitted);
+    });
+    return row;
+  }
+
   /** The default duration: a field for any length, with quick buttons for the usual ones. */
   private duration(): HTMLElement {
     const row = this.number("Default duration (min)", { min: 5, max: 480, step: 5 }, (c) => c.events.default_duration, (c, v) => (c.events.default_duration = v));
@@ -707,7 +739,9 @@ export class Settings {
   /** The default alert, with a button that shows a sample of it. */
   private defaultAlert(): HTMLElement {
     const row = this.select("Default alert", DEFAULT_ALERT_CHOICES, (c) => String(c.events.default_alert), (c, v) => (c.events.default_alert = Number(v)));
-    row.querySelector(".settings-control")!.append(button("Send Test Alert", () => this.cb.testAlert()));
+    const test = button("Send Test Alert", () => this.cb.testAlert());
+    test.title = "Show a sample notification now, to check that macOS lets horin's alerts through";
+    row.querySelector(".settings-control")!.append(test);
     return row;
   }
 
@@ -739,6 +773,7 @@ export class Settings {
     const file = el("div", "settings-file");
     const edit = el("button", "settings-link", "Edit as Text File");
     edit.type = "button";
+    edit.title = "Open ~/.horin/config.toml in your text editor";
     edit.addEventListener("click", () => this.cb.editFile());
     file.append(el("span", "", "Saved to ~/.horin/config.toml"), edit);
     return file;
@@ -839,9 +874,79 @@ function settingsRow(label: string, control: HTMLElement): HTMLElement {
   const row = el("div", "settings-row");
   const box = el("span", "settings-control");
   box.append(control);
+  // What the setting does, on hover anywhere over its row.
+  const hint = HINTS[label];
+  if (hint) row.title = hint;
   row.append(el("label", "", label), box);
   return row;
 }
+
+/** Hover explanations of the settings, by the row's label. */
+export const HINTS: Record<string, string> = {
+  // General
+  "Show in Dock": "Show horin's icon in the Dock while it runs.",
+  "Launch at login": "Start horin when you log in to your Mac.",
+  "Global shortcut": "Shows or hides the horin window from any app. Leave empty to turn it off.",
+  "Keep window in memory when hidden":
+    "The window opens instantly after you hide it, at the cost of some memory. Off, horin frees the window a while after you hide it.",
+  "Check for updates automatically": "Look for a new version shortly after launch and once a day.",
+  Updates: "When horin last looked for a new version, and what it found.",
+  // Appearance
+  Theme: "The color palette. Theme files in ~/.horin/themes appear here too.",
+  Appearance: "Light or dark, or follow the Mac's appearance (System).",
+  "Text size": "The size of everything in the window. ⌘+ and ⌘− change it too.",
+  "Sidebar text size": "Text in the sidebar and the right pane, on top of the overall text size.",
+  "Calendar text size": "Text in the calendar (the day, week, month and year views), on top of the overall text size.",
+  Transparency: "Let the desktop show through the window: clearly in the side panes, slightly behind the calendar.",
+  "Show sidebar": "The pane on the left with the mini month, calendars and time zones (⌘\\).",
+  "Show right pane": "The pane on the right with event details, upcoming events and shortcuts (⌘⌥\\).",
+  "Show weather in the sidebar": "Current weather where your Mac is, above the time zones. Needs location access.",
+  "Location access": "Whether macOS lets horin know where your Mac is, for the weather.",
+  "Temperature unit": "How the weather shows temperatures. System follows the Mac's setting.",
+  "Calendar list in": "Show the list of calendars in the sidebar or at the top of the right pane.",
+  "Show upcoming events": "List the next events while no event is selected.",
+  "Upcoming events in": "Show the upcoming events in the right pane or in the sidebar.",
+  "Group upcoming events by day": "Put upcoming events under headings such as Today, Tomorrow and Next week.",
+  "Show useful shortcuts": "The list of keyboard shortcuts in the right pane, shown while no event is selected.",
+  "Today marker": "The shape that marks today's date.",
+  "Visible hours": "Fit this many hours into the height of the Day and Week views; the hours grow and shrink with the window. View → Taller Hours (⌘⌥=) and Shorter Hours (⌘⌥−) show one fewer or one more. Off, every hour is as tall as the hour height.",
+  "Hour height (px)": "How tall one hour is in the Day and Week views. View → Taller Hours (⌘⌥=) and Shorter Hours (⌘⌥−) change it too. Not used while Visible hours is on.",
+  // Calendar
+  "Default view": "The view horin opens with the first time. After that it reopens the view you used last.",
+  "First day of week": "The day weeks start on. System follows the Mac's region.",
+  "Time format": "Show times as 24-hour (14:00) or with AM/PM (2:00 PM).",
+  "Date format": "How dates are written, and how date fields read what you type. System follows the Mac's language and region.",
+  "Week view shows": "The calendar week, or the chosen day with three days before and after it.",
+  "Week view moves by": "How far the arrows and a swipe move the Week view. Hold Shift for the other step.",
+  "Always expand the all-day area": "Show every row of all-day events instead of three and “+N more”.",
+  "Sort all-day events": "The order of all-day events that start on the same day and last as long.",
+  "Show weekends": "Show Saturday and Sunday in the calendar.",
+  "Show week numbers": "Show ISO week numbers in the calendar and the mini month.",
+  "Show declined events": "Show events you declined, dimmed.",
+  "Scroll to hour": "The hour the Day and Week views scroll to when today isn't shown.",
+  "Second time zone": "Another time zone's hours beside the time grid, e.g. America/New_York.",
+  "Default calendar": "The calendar new events go to.",
+  "Default duration (min)": "How long a new event is, unless you drag out its time.",
+  "Default alert": "The alert new events get. Send Test Alert shows what one looks like.",
+  "Show notifications for event alerts": "Show each event's alerts as macOS notifications when they come due.",
+  "Snap to": "Dragging and resizing events moves their start and end in steps of this many minutes.",
+  // Menu Bar
+  "Title length": "Event titles in the menu bar are shortened to this many characters.",
+  "“Soon” window (min)": "An event starting within this many minutes is shown in the menu bar even while another one is in progress.",
+  "Look ahead (hours)": "How far ahead the menu bar looks for the next event.",
+  "Today only": "Only show events of today in the menu bar.",
+  "Skip events marked free": "Leave out events whose availability is Free.",
+  Calendars: "Which calendars count here. None chosen: the calendars shown in the sidebar (for MCP: all of them).",
+  // MCP
+  "Enable MCP server": "Run a local server that AI clients such as Claude Code use to read your calendars.",
+  Status: "Whether the MCP server runs, and where.",
+  Port: "The local port the MCP server listens on (127.0.0.1 only).",
+  "Allow creating and changing events": "Let MCP clients create, change and delete events. Off, they can only read.",
+  Token: "The secret MCP clients send with each request. Keep it private.",
+  "Copy client config": "Copy the setup for an MCP client to the clipboard.",
+  // Terminal
+  "Command line": "The horin command for Terminal: list, search, add, change and delete events.",
+};
 
 function range(from: number, to: number, step: number): number[] {
   const out: number[] = [];

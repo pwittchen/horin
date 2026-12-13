@@ -14,7 +14,9 @@ import {
   parseTime,
   periodTitle,
   readDateField,
+  localeFirstDay,
   prefs,
+  setLocale,
   relative,
   upcomingGroup,
   snap,
@@ -239,5 +241,25 @@ describe("upcoming groups", () => {
     expect(upcomingGroup(at(7), at(5, 10))).toBe("Next week");
     expect(upcomingGroup(at(8), at(6, 10))).toBe("Next week");
     expect(upcomingGroup(at(12), at(6, 10))).toBe("Next week");
+  });
+});
+
+describe("the Mac's locale", () => {
+  it("writes system-format dates the Mac's way and picks its first weekday", () => {
+    const day = new Date(2026, 11, 24);
+    try {
+      setLocale("de-DE");
+      const german = new Intl.DateTimeFormat("de-DE", { month: "short", day: "numeric", year: "numeric" }).format(day);
+      expect(formatDate(day)).toBe(german);
+      expect(localeFirstDay()).toBe(1);
+      setLocale("en-US");
+      expect(formatDate(day)).toBe("Dec 24, 2026");
+      expect(localeFirstDay()).toBe(0);
+      // A tag that isn't one falls back to the web view's language.
+      setLocale("not a locale!");
+      expect(() => formatDate(day)).not.toThrow();
+    } finally {
+      setLocale(null);
+    }
   });
 });

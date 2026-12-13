@@ -100,7 +100,7 @@ body {
   /* Transparent, so the native sidebar material shows through. */
   background: transparent;
   color: var(--text);
-  font: 13px/1.4 var(--font-ui);
+  font: calc(13px * var(--fs, 1))/1.4 var(--font-ui);
   -webkit-font-smoothing: antialiased;
   -webkit-user-select: none;
   user-select: none;
@@ -154,6 +154,19 @@ textarea {
   background: var(--sidebar-bg);
   /* Each part keeps a least height (below); a window too short for them all scrolls. */
   overflow: hidden auto;
+}
+
+/* Text size per area (`[ui] sidebar_text_size`, `calendar_text_size`): every font size is
+   multiplied by --fs, which each area sets for what it holds. */
+#sidebar,
+#details {
+  --fs: var(--text-sidebar, 1);
+  font-size: calc(13px * var(--fs));
+}
+
+#view {
+  --fs: var(--text-calendar, 1);
+  font-size: calc(13px * var(--fs));
 }
 
 /* The parts of fixed height never give way to the lists between them. */
@@ -215,6 +228,23 @@ textarea {
 /* Shown while the MCP server runs; the dot while a client has been active lately. */
 .mcp-indicator {
   position: relative;
+}
+
+/* Shown while a newer version is out, or installed and waiting for a restart. */
+.update-indicator {
+  color: var(--accent);
+  font-weight: 500;
+  gap: 5px;
+  padding: 0 7px;
+}
+
+.update-indicator:hover {
+  color: var(--accent);
+}
+
+.update-indicator svg {
+  width: 14px;
+  height: 14px;
 }
 
 .mcp-indicator svg {
@@ -341,7 +371,7 @@ body.no-sidebar #titlebar {
 
 #period {
   margin: 0;
-  font-size: 20px;
+  font-size: calc(20px * var(--fs, 1));
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -409,10 +439,10 @@ body.no-sidebar #titlebar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: calc(18px * var(--fs, 1));
+  height: calc(18px * var(--fs, 1));
   padding: 0 4px;
-  font: 11px var(--font-ui);
+  font: calc(11px * var(--fs, 1)) var(--font-ui);
   color: var(--text-muted);
   background: var(--pill);
   border-radius: 4px;
@@ -420,7 +450,7 @@ body.no-sidebar #titlebar {
 
 .pane-heading {
   margin: 14px 0 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   font-weight: 600;
   color: var(--text);
 }
@@ -431,7 +461,7 @@ body.no-sidebar #titlebar {
 
 .pane-group {
   margin: 8px 6px 2px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   font-weight: 500;
   color: var(--text-muted);
 }
@@ -444,12 +474,22 @@ body.no-sidebar #titlebar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 24px;
-  font-size: 12px;
+  gap: 8px;
+  min-height: calc(24px * var(--fs, 1));
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
+/* A label too long for the pane is cut short rather than wrapped into the next row. */
+.shortcut > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .shortcut .keys {
+  flex: none;
   display: inline-flex;
   gap: 3px;
 }
@@ -475,7 +515,7 @@ body.no-sidebar #titlebar {
 }
 
 .pane-event .pane-title {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -483,7 +523,7 @@ body.no-sidebar #titlebar {
 }
 
 .pane-event .when {
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -530,7 +570,7 @@ body.no-sidebar #titlebar {
 .segmented button {
   height: 22px;
   padding: 0 12px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   font-weight: 500;
   color: var(--text-muted);
   border-radius: 6px;
@@ -575,7 +615,7 @@ body.no-sidebar #titlebar {
   grid-template-columns: repeat(7, 1fr);
   row-gap: 1px;
   text-align: center;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -588,7 +628,7 @@ body.no-sidebar #titlebar {
   height: 20px;
   line-height: 20px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--fs, 1));
 }
 
 .mm-day {
@@ -752,7 +792,7 @@ body.no-sidebar #titlebar {
   height: 24px;
   margin-top: 10px;
   padding: 0 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   font-weight: 500;
   color: var(--text-muted);
   border-radius: var(--radius);
@@ -898,7 +938,7 @@ body.cal-right .upcoming-wrap {
   align-items: center;
   height: 24px;
   padding: 0 0 0 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   font-weight: 500;
   color: var(--text-muted);
 }
@@ -977,7 +1017,7 @@ body.cal-right .upcoming-wrap {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
   color: var(--text);
 }
 
@@ -985,13 +1025,13 @@ body.cal-right .upcoming-wrap {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   color: var(--text-muted);
 }
 
 .clock-none {
   padding: 4px 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -1009,7 +1049,7 @@ body.cal-right .upcoming-wrap {
 
 .clock-time {
   flex: none;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
   color: var(--text);
 }
 
@@ -1051,7 +1091,7 @@ body.cal-right .upcoming-wrap {
 
 .weather-temp {
   flex: none;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs, 1));
   color: var(--text);
 }
 
@@ -1161,13 +1201,13 @@ body.with-tz2 .gutter {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
   white-space: nowrap;
 }
 
 .day-head .num {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
   font-weight: 500;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -1196,7 +1236,7 @@ body.with-tz2 .gutter {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: calc(10px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -1213,12 +1253,12 @@ body.with-tz2 .gutter {
   align-items: flex-start;
   justify-content: flex-end;
   padding: 6px 8px 0 0;
-  font-size: 10px;
+  font-size: calc(10px * var(--fs, 1));
   color: var(--text-muted);
 }
 
 .allday-row .gutter button {
-  font-size: 10px;
+  font-size: calc(10px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -1259,7 +1299,7 @@ body.with-tz2 .gutter {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--fs, 1));
   line-height: 1;
   font-weight: 500;
   white-space: nowrap;
@@ -1274,7 +1314,7 @@ body.with-tz2 .gutter {
 .more-lane {
   position: absolute;
   height: 18px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   color: var(--text-muted);
   padding: 0 6px;
 }
@@ -1307,7 +1347,7 @@ body.with-tz2 .gutter {
   position: absolute;
   right: 8px;
   transform: translateY(-50%);
-  font-size: 10px;
+  font-size: calc(10px * var(--fs, 1));
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1327,7 +1367,7 @@ body.with-tz2 .gutter {
 .tz-name {
   position: absolute;
   bottom: 4px;
-  font-size: 9px;
+  font-size: calc(9px * var(--fs, 1));
   color: var(--text-muted);
   width: 100%;
   text-align: center;
@@ -1377,7 +1417,7 @@ body.with-tz2 .gutter {
   overflow: hidden;
   padding: 1px 4px 1px 5px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   line-height: 1.25;
   color: var(--text);
   /* Timed events: only the calendar-colored left border; the plain background hides the
@@ -1405,7 +1445,7 @@ body.with-tz2 .gutter {
 }
 
 .event .time {
-  font-size: 10px;
+  font-size: calc(10px * var(--fs, 1));
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1578,7 +1618,7 @@ body.resizing-event * {
   height: 26px;
   line-height: 26px;
   text-align: center;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -1630,7 +1670,7 @@ body.resizing-event * {
   min-width: 20px;
   height: 20px;
   padding: 0 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   font-variant-numeric: tabular-nums;
   border-radius: 5px;
 }
@@ -1648,7 +1688,7 @@ body.resizing-event * {
   height: 18px;
   flex: none;
   padding: 0 4px 0 5px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   border-radius: 4px;
   border-left: 2px solid var(--cal);
   white-space: nowrap;
@@ -1670,7 +1710,7 @@ body.resizing-event * {
 .chip .time {
   flex: none;
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--fs, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -1686,7 +1726,7 @@ body.resizing-event * {
 
 .chip.allday {
   height: 16px;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--fs, 1));
   line-height: 1;
   background: color-mix(in srgb, var(--cal) calc(var(--event-alpha) * 1.6), var(--bg));
   border-left-width: 3px;
@@ -1726,7 +1766,7 @@ body.resizing-event * {
   flex: none;
   height: 16px;
   padding: 0 5px;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--fs, 1));
   color: var(--text-muted);
   text-align: left;
   border-radius: 4px;
@@ -1778,7 +1818,7 @@ body.resizing-event * {
   align-self: flex-start;
   margin: 0 0 4px 2px;
   padding: 2px 4px;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs, 1));
   font-weight: 600;
   color: var(--text);
   border-radius: var(--radius);
@@ -1798,7 +1838,7 @@ body.resizing-event * {
   align-content: start;
   row-gap: 1px;
   text-align: center;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -1811,7 +1851,7 @@ body.resizing-event * {
   height: 20px;
   line-height: 20px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--fs, 1));
 }
 
 .ym-cell {
@@ -1890,7 +1930,7 @@ body.resizing-event * {
 
 .popover h3 {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
   font-weight: 600;
 }
 
@@ -1903,7 +1943,7 @@ body.resizing-event * {
 .field-title {
   width: 100%;
   padding: 2px 0 6px;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs, 1));
   font-weight: 600;
   border: 0;
   outline: none;
@@ -1937,7 +1977,7 @@ body.resizing-event * {
   height: 26px;
   min-width: 0;
   padding: 0 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1961,7 +2001,7 @@ body.resizing-event * {
 }
 
 .field-error {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   line-height: 1.35;
 }
 
@@ -1994,13 +2034,13 @@ textarea.input {
   align-items: center;
   gap: 6px;
   margin-left: auto;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
 .more-options {
   margin: 6px 0 2px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
@@ -2031,7 +2071,7 @@ textarea.input {
 .form-buttons .hint {
   margin-right: auto;
   align-self: center;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -2039,7 +2079,7 @@ textarea.input {
 .btn {
   height: 28px;
   padding: 0 12px;
-  font: 500 13px var(--font-ui);
+  font: 500 calc(13px * var(--fs, 1)) var(--font-ui);
   color: var(--text);
   white-space: nowrap;
   background: var(--bg);
@@ -2078,7 +2118,7 @@ textarea.input {
 .btn.small {
   height: 24px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
 }
 
 .btn:disabled {
@@ -2112,7 +2152,7 @@ textarea.input {
   width: 100%;
   margin: 0 24px 4px 0;
   padding: 2px 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs, 1));
   font-weight: 600;
   line-height: 1.35;
   border: 0;
@@ -2151,7 +2191,7 @@ textarea.input {
 
 .d-muted {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
 }
 
 .d-when {
@@ -2187,7 +2227,7 @@ textarea.input {
 .d-edit-label {
   flex: none;
   width: 36px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -2271,7 +2311,7 @@ textarea.d-input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: calc(10px * var(--fs, 1));
   font-weight: 600;
   color: var(--text);
   background: var(--pill);
@@ -2286,7 +2326,7 @@ textarea.d-input {
 }
 
 .attendee .role {
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -2307,7 +2347,7 @@ textarea.d-input {
 .invite-note {
   margin: 8px 0;
   padding: 8px 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
   border: 1px dashed var(--border);
   border-radius: var(--radius);
@@ -2328,7 +2368,7 @@ textarea.d-input {
 .details-foot .btn {
   flex: 1;
   padding: 0 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
 }
 
 /* Its own line above Duplicate / Delete. */
@@ -2371,7 +2411,7 @@ textarea.d-input {
 
 .onboarding-box h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: calc(20px * var(--fs, 1));
   font-weight: 600;
 }
 
@@ -2404,7 +2444,7 @@ textarea.d-input {
 
 .sheet,
 .panel {
-  font: 13px var(--font-ui);
+  font: calc(13px * var(--fs, 1)) var(--font-ui);
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -2431,7 +2471,7 @@ textarea.d-input {
 
 .sheet h2 {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
   font-weight: 600;
 }
 
@@ -2453,7 +2493,7 @@ textarea.d-input {
 .sheet-button {
   height: 28px;
   padding: 0 12px;
-  font: 500 13px var(--font-ui);
+  font: 500 calc(13px * var(--fs, 1)) var(--font-ui);
   color: var(--text);
   white-space: nowrap;
   background: var(--bg);
@@ -2511,7 +2551,7 @@ textarea.d-input {
 .panel-head h2 {
   flex: 1;
   margin: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
   font-weight: 600;
   text-align: center;
 }
@@ -2538,13 +2578,13 @@ textarea.d-input {
 
 .about-name {
   margin: 0;
-  font-size: 17px;
+  font-size: calc(17px * var(--fs, 1));
   font-weight: 600;
 }
 
 .about-version {
   margin: 6px 0 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -2557,7 +2597,7 @@ textarea.d-input {
   justify-content: center;
   gap: 12px;
   margin: 12px 0 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
 }
 
 .about-links a {
@@ -2580,12 +2620,12 @@ textarea.d-input {
 
 #whatsnew-body h3 {
   margin: 18px 0 4px;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs, 1));
 }
 
 #whatsnew-body h4 {
   margin: 12px 0 4px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
 }
 
 #whatsnew-body ul {
@@ -2594,7 +2634,7 @@ textarea.d-input {
 }
 
 #whatsnew-body .date {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -2629,7 +2669,7 @@ textarea.d-input {
   flex: 1;
   min-width: 0;
   padding: 6px 8px 5px;
-  font: 500 11px var(--font-ui);
+  font: 500 calc(11px * var(--fs, 1)) var(--font-ui);
   color: var(--text-muted);
   border-radius: var(--radius);
   transition: background-color var(--fade), color var(--fade);
@@ -2665,8 +2705,13 @@ textarea.d-input {
   flex: none;
 }
 
+/* Hour height while Visible hours sizes the hours instead. */
+.settings-row.disabled > label {
+  color: var(--text-muted);
+}
+
 .settings-row .note {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -2674,7 +2719,7 @@ textarea.d-input {
 .settings-row input[type="text"] {
   height: 24px;
   padding: 0 8px;
-  font: 13px var(--font-ui);
+  font: calc(13px * var(--fs, 1)) var(--font-ui);
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -2743,7 +2788,7 @@ textarea.d-input {
   gap: 12px;
   margin-top: 14px;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
   background: var(--bg-sidebar);
   border: 1px solid var(--border);
@@ -2760,7 +2805,7 @@ textarea.d-input {
 
 .settings-heading {
   margin: 14px 0 4px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.02em;
@@ -2769,7 +2814,7 @@ textarea.d-input {
 
 .settings-para {
   margin: 6px 0 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
   line-height: 1.45;
 }
@@ -2801,7 +2846,7 @@ textarea.d-input {
 }
 
 .style-card .label {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   font-weight: 500;
 }
 
@@ -2812,7 +2857,7 @@ textarea.d-input {
   gap: 6px;
   height: 22px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   font-variant-numeric: tabular-nums;
   background: var(--pill);
   border-radius: 4px;
@@ -2835,7 +2880,7 @@ textarea.d-input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
 }
 
 .status-line::before {
@@ -2863,7 +2908,7 @@ textarea.d-input {
 }
 
 .token-row code.token {
-  font: 11px var(--font-mono);
+  font: calc(11px * var(--fs, 1)) var(--font-mono);
   color: var(--text-muted);
   -webkit-user-select: text;
   user-select: text;
@@ -2873,7 +2918,7 @@ textarea.d-input {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
 }
 
 .activity li {
@@ -2908,7 +2953,7 @@ textarea.d-input {
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -2948,7 +2993,7 @@ textarea.d-input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 13px var(--font-ui);
+  font: calc(13px * var(--fs, 1)) var(--font-ui);
   color: var(--text);
   text-align: left;
   background: var(--bg);
@@ -3014,7 +3059,7 @@ textarea.d-input {
   padding: 4px;
   overflow-y: auto;
   list-style: none;
-  font: 13px var(--font-ui);
+  font: calc(13px * var(--fs, 1)) var(--font-ui);
   color: var(--text);
   background: var(--bar-bg);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
@@ -3065,7 +3110,7 @@ textarea.d-input {
   transform: translate(-50%, 4px);
   max-width: min(560px, calc(100vw - 40px));
   padding: 7px 12px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -3125,7 +3170,7 @@ textarea.d-input {
   flex: none;
   width: 100%;
   padding: 14px 16px;
-  font: 16px var(--font-ui);
+  font: calc(16px * var(--fs, 1)) var(--font-ui);
   color: var(--text);
   background: transparent;
   border: 0;
@@ -3182,7 +3227,7 @@ textarea.d-input {
 
 .palette-box .detail {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -3198,7 +3243,7 @@ textarea.d-input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -3208,7 +3253,7 @@ textarea.d-input {
 }
 
 .palette-box kbd {
-  font: 12px var(--font-ui);
+  font: calc(12px * var(--fs, 1)) var(--font-ui);
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -3219,7 +3264,7 @@ textarea.d-input {
   gap: 16px;
   padding: 7px 16px;
   border-top: 1px solid var(--border);
-  font: 11px var(--font-ui);
+  font: calc(11px * var(--fs, 1)) var(--font-ui);
   color: var(--text-muted);
 }
 
@@ -3228,7 +3273,7 @@ textarea.d-input {
   min-width: 16px;
   margin-right: 3px;
   padding: 0 4px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   line-height: 16px;
   text-align: center;
   background: var(--pill);
@@ -3316,7 +3361,7 @@ html.mb body {
 }
 
 .mb-rel {
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   font-weight: 600;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
@@ -3330,13 +3375,13 @@ html.mb body {
 
 .mb-title {
   margin: 2px 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs, 1));
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .mb-meta {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -3350,7 +3395,7 @@ html.mb body {
 
 .mb-heading {
   margin: 12px 4px 4px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.02em;
@@ -3359,7 +3404,7 @@ html.mb body {
 
 .mb-empty {
   padding: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -3370,7 +3415,7 @@ html.mb body {
   height: 26px;
   padding: 0 4px;
   border-radius: var(--radius);
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
 }
 
 .mb-row:hover {
@@ -3380,7 +3425,7 @@ html.mb body {
 .mb-row .time {
   flex: none;
   width: 48px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -3424,7 +3469,7 @@ html.mb body {
 }
 
 .mb-foot kbd {
-  font: 12px var(--font-ui);
+  font: calc(12px * var(--fs, 1)) var(--font-ui);
   color: var(--text-muted);
 }
 
@@ -3445,7 +3490,7 @@ html.mb body {
 
 .create-body .field-title {
   margin-bottom: 10px;
-  font-size: 17px;
+  font-size: calc(17px * var(--fs, 1));
 }
 
 .create-grid {
@@ -3459,7 +3504,7 @@ html.mb body {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -3540,7 +3585,7 @@ html.mb body {
   height: 24px;
   padding: 0 6px;
   margin-left: -6px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs, 1));
   color: var(--text-muted);
   border-radius: var(--radius);
 }
@@ -3577,7 +3622,7 @@ html.mb body {
 }
 
 .places-list .place-address {
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   color: var(--text-muted);
 }
 
@@ -3606,7 +3651,7 @@ html.mb body {
 .create-dow {
   flex: none;
   min-width: 30px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: var(--text-muted);
 }
 

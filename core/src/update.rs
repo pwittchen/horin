@@ -1,7 +1,7 @@
 //! App updates: looks up the latest horin release on GitHub and, when it is newer than the
 //! running app, offers to install it (the frontend asks, see `ui/updates.ts`). Installing downloads the release's `.dmg`, checks that
 //! the app inside is signed by the same Developer ID team as the running one, swaps the app
-//! bundle in place and lets the frontend restart horin (after asking about unsaved changes).
+//! bundle's contents in place and lets the frontend restart horin (after asking about unsaved changes).
 //!
 //! Network and disk work goes through the system's `curl`, `hdiutil`, `codesign` and `ditto`,
 //! so no HTTP client is compiled in.
@@ -193,12 +193,14 @@ pub struct Status {
     pub last_checked: Option<i64>,
     /// The release that check found, when it is newer than the running app.
     pub available: Option<String>,
+    /// The available release was skipped (Skip This Version).
+    pub skipped: bool,
     pub current: String,
 }
 
 pub fn status(app: &AppHandle) -> Status {
     let current = app.package_info().version.to_string();
-    let (last_checked, latest) = app
+    let (last_checked, latest, skipped) = app
         .state::<AppState>()
         .config
         .lock()
@@ -206,12 +208,15 @@ pub fn status(app: &AppHandle) -> Status {
             (
                 c.session.last_update_check,
                 c.session.latest_version.clone(),
+                c.session.skipped_version.clone(),
             )
         })
         .unwrap_or_default();
+    let available = latest.filter(|l| is_newer(l, &current));
     Status {
+        skipped: available.is_some() && available == skipped,
         last_checked,
-        available: latest.filter(|l| is_newer(l, &current)),
+        available,
         current,
     }
 }
@@ -459,26 +464,47 @@ fn install(url: &str, bundle: &Path, team: &str) -> Result<bool, String> {
     replace_bundle(&new_app, bundle)
 }
 
-/// Copies `new_app` over `bundle`, restoring the old bundle if that fails. Asks for an
-/// administrator password when the bundle's folder isn't writable.
+/// Puts `new_app`'s `Contents` inside `bundle`, restoring the old ones if that fails. Asks for
+/// an administrator password when the bundle's folder isn't writable.
+///
+/// The bundle folder itself stays: the Dock keeps a pinned app as a reference to that folder,
+/// so a new folder in its place showed up as a second horin beside the pinned one.
 fn replace_bundle(new_app: &Path, bundle: &Path) -> Result<bool, String> {
+    let script = swap_script(new_app, bundle)?;
     let parent = bundle.parent().ok_or("The app has no parent folder.")?;
-    let quote = |p: &Path| sh_quote(&p.to_string_lossy());
-    let (new, target) = (quote(new_app), quote(bundle));
-    let stage = quote(&parent.join(".horin-update.app"));
-    let old = quote(&parent.join(".horin-old.app"));
-    let script = format!(
-        "set -e; owner=$(stat -f %u:%g {target}); rm -rf {stage} {old}; ditto {new} {stage}; \
-         mv {target} {old}; \
-         if mv {stage} {target}; then chown -R \"$owner\" {target} 2>/dev/null || true; rm -rf {old}; \
-         else mv {old} {target}; exit 1; fi"
-    );
-    if writable(parent) {
+    if writable(parent) && writable(bundle) {
         run(Command::new("/bin/sh").arg("-c").arg(&script)).map(|_| true)
     } else {
         run_as_admin(&script)
     }
     .map_err(|e| format!("Can't replace {}: {e}", bundle.display()))
+}
+
+/// Where Launch Services' tool lives, to tell it the app changed.
+const LSREGISTER: &str = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+
+/// The shell script that swaps `bundle/Contents` for `new_app/Contents`. The new app is copied
+/// next to the bundle first, so the swap is two renames on one volume.
+fn swap_script(new_app: &Path, bundle: &Path) -> Result<String, String> {
+    let parent = bundle.parent().ok_or("The app has no parent folder.")?;
+    let quote = |p: &Path| sh_quote(&p.to_string_lossy());
+    let (new, target) = (quote(new_app), quote(bundle));
+    let (contents, staged, kept) = (
+        quote(&bundle.join("Contents")),
+        quote(&parent.join(".horin-update.app").join("Contents")),
+        quote(&parent.join(".horin-old.app").join("Contents")),
+    );
+    let stage = quote(&parent.join(".horin-update.app"));
+    let old = quote(&parent.join(".horin-old.app"));
+    let lsregister = sh_quote(LSREGISTER);
+    Ok(format!(
+        "set -e; owner=$(stat -f %u:%g {target}); rm -rf {stage} {old}; ditto {new} {stage}; \
+         mkdir {old}; mv {contents} {kept}; \
+         if mv {staged} {contents}; then chown -R \"$owner\" {target} 2>/dev/null || true; \
+         rm -rf {stage} {old}; xattr -d com.apple.quarantine {target} 2>/dev/null || true; \
+         touch {target}; {lsregister} -f {target} >/dev/null 2>&1 || true; \
+         else mv {kept} {contents}; rm -rf {stage} {old}; exit 1; fi"
+    ))
 }
 
 fn writable(dir: &Path) -> bool {
@@ -567,6 +593,52 @@ mod tests {
             }),
             r#"{"kind":"up-to-date","current":"0.1.0"}"#
         );
+    }
+
+    #[test]
+    fn swap_keeps_the_bundle_folder() {
+        let script = swap_script(
+            Path::new("/Volumes/x/horin.app"),
+            Path::new("/Applications/horin.app"),
+        )
+        .unwrap();
+        // Only the Contents move: the bundle folder the Dock points at is never renamed.
+        assert!(script.contains(
+            "mv '/Applications/horin.app/Contents' '/Applications/.horin-old.app/Contents'"
+        ));
+        assert!(script.contains(
+            "mv '/Applications/.horin-update.app/Contents' '/Applications/horin.app/Contents'"
+        ));
+        assert!(!script.contains("mv '/Applications/horin.app' "));
+        // A failed swap puts the old Contents back.
+        assert!(script.contains(
+            "else mv '/Applications/.horin-old.app/Contents' '/Applications/horin.app/Contents'"
+        ));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn swap_runs_in_place() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let make = |name: &str, version: &str| {
+            let app = dir.path().join(name);
+            std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+            std::fs::write(app.join("Contents/MacOS/horin"), version).unwrap();
+            app
+        };
+        let installed = make("horin.app", "old");
+        let new = make("new/horin.app", "new");
+        let inode = std::fs::metadata(&installed).unwrap().ino();
+        run(Command::new("/bin/sh")
+            .arg("-c")
+            .arg(swap_script(&new, &installed).unwrap()))
+        .unwrap();
+        let read = std::fs::read_to_string(installed.join("Contents/MacOS/horin")).unwrap();
+        assert_eq!(read, "new");
+        assert_eq!(std::fs::metadata(&installed).unwrap().ino(), inode);
+        assert!(!dir.path().join(".horin-old.app").exists());
+        assert!(!dir.path().join(".horin-update.app").exists());
     }
 
     #[test]

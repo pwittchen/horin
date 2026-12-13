@@ -205,6 +205,47 @@ fn iana_name() -> Option<String> {
     std::env::var("TZ").ok()
 }
 
+/// The Mac's language and region as a BCP 47 tag, e.g. `de-DE`, for dates written the
+/// system's way (`[view] date_format = "system"`). The web view can't tell: it only knows the
+/// languages horin itself is translated into, so a German Mac looked like `en-US` there.
+pub fn system_locale() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::NSLocale;
+        let language = NSLocale::preferredLanguages()
+            .firstObject()
+            .map(|l| l.to_string())
+            .unwrap_or_default();
+        let region = NSLocale::currentLocale()
+            .regionCode()
+            .map(|c| c.to_string());
+        locale_tag(&language, region.as_deref())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        locale_tag(
+            &std::env::var("LANG").unwrap_or_default().replace('_', "-"),
+            None,
+        )
+    }
+}
+
+/// `language` (`de`, `de-DE`, `zh-Hans-CN`) with the region added when it has none.
+fn locale_tag(language: &str, region: Option<&str>) -> String {
+    let language = language.split(['.', '@']).next().unwrap_or("").trim();
+    if language.is_empty() {
+        return region.map_or_else(|| "en-US".into(), |r| format!("en-{r}"));
+    }
+    let has_region = language.split('-').skip(1).any(|part| {
+        (part.len() == 2 && part.chars().all(|c| c.is_ascii_uppercase()))
+            || (part.len() == 3 && part.chars().all(|c| c.is_ascii_digit()))
+    });
+    match region {
+        Some(r) if !has_region && !r.is_empty() => format!("{language}-{r}"),
+        _ => language.to_owned(),
+    }
+}
+
 /// Weekday name, e.g. "Monday".
 pub fn weekday_name(date: NaiveDate) -> &'static str {
     match date.weekday() {
@@ -238,6 +279,13 @@ mod tests {
         let d = parse_date("2026-12-04").unwrap();
         let system = "%a %-d %b";
         assert_eq!(DateStyle::from_config("system"), DateStyle::System);
+        assert_eq!(locale_tag("de-DE", Some("DE")), "de-DE");
+        assert_eq!(locale_tag("de", Some("AT")), "de-AT");
+        assert_eq!(locale_tag("en-GB", Some("DE")), "en-GB");
+        assert_eq!(locale_tag("zh-Hans", Some("CN")), "zh-Hans-CN");
+        assert_eq!(locale_tag("es-419", Some("MX")), "es-419");
+        assert_eq!(locale_tag("", Some("DE")), "en-DE");
+        assert_eq!(locale_tag("", None), "en-US");
         assert_eq!(DateStyle::from_config("nope"), DateStyle::System);
         assert_eq!(DateStyle::System.format_day(d, false, system), "Fri 4 Dec");
         let all: Vec<String> = DATE_FORMATS

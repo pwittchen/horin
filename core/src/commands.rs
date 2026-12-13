@@ -38,6 +38,8 @@ pub struct Boot {
     /// Today, `YYYY-MM-DD`.
     today: String,
     time_zone: String,
+    /// The Mac's language and region, e.g. `de-DE`: dates in the "System" format follow it.
+    locale: String,
 }
 
 #[tauri::command]
@@ -60,6 +62,7 @@ pub fn boot(app: AppHandle, state: State<'_, AppState>) -> Boot {
         version: app.package_info().version.to_string(),
         today: clock::format_date(clock::local_date(clock::now_ms())),
         time_zone: clock::zone_name(),
+        locale: clock::system_locale(),
     }
 }
 
@@ -381,10 +384,16 @@ pub async fn open_in_calendar(app: AppHandle, id: String) -> CmdResult<()> {
         .map(|_| ())
 }
 
-/// Opens a System Settings pane: `privacy` (Calendars), `location` (Location Services) or
-/// `accounts` (Internet Accounts).
+/// Opens a System Settings pane: `privacy` (Calendars), `location` (Location Services),
+/// `notifications` (horin's notifications) or `accounts` (Internet Accounts).
 #[tauri::command]
-pub async fn open_system_settings(pane: String) -> CmdResult<()> {
+pub async fn open_system_settings(app: AppHandle, pane: String) -> CmdResult<()> {
+    if pane == "notifications" {
+        return open(&format!(
+            "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id={}",
+            app.config().identifier
+        ));
+    }
     let url = match pane.as_str() {
         "privacy" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
         "location" => {
@@ -653,10 +662,11 @@ pub fn default_config() -> Config {
     Config::default()
 }
 
-/// Shows a sample event alert through Notification Center.
+/// Shows a sample event alert through Notification Center, or tells that macOS doesn't let
+/// horin's alerts through.
 #[tauri::command]
-pub fn test_notification(app: AppHandle) {
-    crate::notify::test(&app);
+pub async fn test_notification(app: AppHandle) -> crate::notify::TestResult {
+    crate::notify::test(&app).await
 }
 
 #[tauri::command]

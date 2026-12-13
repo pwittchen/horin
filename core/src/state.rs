@@ -147,6 +147,9 @@ pub fn apply(app: &AppHandle, old: &Config, new: &Config) {
     {
         crate::menubar::refresh(app);
     }
+    if new.notifications.enabled && !old.notifications.enabled {
+        crate::notify::ask(app);
+    }
     if old.ui.zoom != new.ui.zoom {
         crate::windows::apply_zoom(app);
     }

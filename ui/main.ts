@@ -59,6 +59,7 @@ import {
   addDays,
   applyPrefs,
   formatDay,
+  setLocale,
   formatTime,
   formatWhen,
   isoDate,
@@ -709,6 +710,7 @@ function refreshSideUpcoming(): void {
 /** The right pane with no event selected: what's next, and the keys worth knowing. */
 function idleView(): HTMLElement[] {
   const out = state.cfg.ui.upcoming_side === "left" ? [] : upcomingView();
+  if (!state.cfg.ui.show_shortcuts) return out;
   out.push(el("h3", "pane-heading", "Useful shortcuts"));
   const keys: [string, string[]][] = [
     ["Command menu", ["⌘", "K"]],
@@ -776,7 +778,18 @@ const settings = new Settings($("settings"), $("settings-body"), {
   checkUpdates: () => void checkForUpdates(),
   testAlert: () =>
     void api.testNotification().then(
-      () => toast("Test alert sent. Nothing shown? Allow horin in System Settings → Notifications."),
+      async (result) => {
+        if (result === "sent") {
+          toast("Test alert sent. Nothing shown? Check horin in System Settings → Notifications.");
+          return;
+        }
+        const open = await confirm(
+          "Notifications are off for horin",
+          "Turn on Allow Notifications for horin in System Settings → Notifications to get event alerts.",
+          "Open Notification Settings",
+        );
+        if (open) await api.openSystemSettings("notifications").catch((e) => toast(message(e)));
+      },
       (e) => toast(message(e)),
     ),
   locationAllowed: () => void weather.refresh(),
@@ -1163,6 +1176,18 @@ function textSize(by: number): void {
 let zoomTimer: number | undefined;
 function zoom(by: number): void {
   if (state.view === "month" || state.view === "year") return;
+  // With a number of hours fitted to the height, zooming shows one hour fewer or more.
+  const fit = state.cfg.view.visible_hours;
+  if (fit) {
+    const hours = by === 0 ? fit : Math.max(4, Math.min(24, fit + (by > 0 ? -1 : 1)));
+    if (hours === fit) return;
+    state.cfg.view.visible_hours = hours;
+    timeGrid.fitHours();
+    toast(`${hours} hours in view`, true);
+    window.clearTimeout(zoomTimer);
+    zoomTimer = window.setTimeout(() => settings_change((c) => (c.view.visible_hours = hours)), 400);
+    return;
+  }
   const current = state.cfg.view.hour_height;
   const next = by === 0 ? 48 : Math.max(32, Math.min(96, current + by));
   if (next === current) return;
@@ -1304,6 +1329,8 @@ function setupChrome(): void {
   set("btn-settings", icons.sliders, () => void openSettings());
   $("btn-settings").append("Settings");
   set("mcp-indicator", icons.plug, () => void openSettings("MCP"));
+  set("update-indicator", icons.download, () => void updateIndicatorClicked());
+  $("update-indicator").append(el("span", "label"));
   for (const id of ["about-close", "whatsnew-close", "settings-close"]) $(id).innerHTML = icons.close;
   $("view-switch").append(viewSwitch.el);
   // Squeezed by the rest of the sidebar, these lists scroll: arrows show there is more.
@@ -1338,7 +1365,10 @@ function applyConfig(cfg: Config, previous: Config | null): void {
   state.cfg = cfg;
   applyPrefs(cfg);
   const root = document.documentElement;
-  root.style.setProperty("--hour", `${cfg.view.hour_height}px`);
+  // With `visible_hours` the time grid sizes the hours to its height (TimeGrid.fitHours).
+  if (!cfg.view.visible_hours) root.style.setProperty("--hour", `${cfg.view.hour_height}px`);
+  root.style.setProperty("--text-sidebar", String(cfg.ui.sidebar_text_size / 100));
+  root.style.setProperty("--text-calendar", String(cfg.ui.calendar_text_size / 100));
   root.style.setProperty("--sidebar-width", `${cfg.ui.sidebar_width}px`);
   root.style.setProperty("--details-width", `${cfg.ui.details_width}px`);
   root.dataset.today = cfg.ui.today_style;
@@ -1352,7 +1382,7 @@ function applyConfig(cfg: Config, previous: Config | null): void {
   els.details.hidden = !cfg.ui.details_visible;
   els.detailsDivider.hidden = !cfg.ui.details_visible;
   placeCalendars(cfg);
-  if (cfg.ui.details_visible && previous && (!previous.ui.details_visible || previous.ui.show_upcoming !== cfg.ui.show_upcoming || previous.ui.group_upcoming !== cfg.ui.group_upcoming || previous.ui.upcoming_side !== cfg.ui.upcoming_side)) {
+  if (cfg.ui.details_visible && previous && (!previous.ui.details_visible || previous.ui.show_upcoming !== cfg.ui.show_upcoming || previous.ui.group_upcoming !== cfg.ui.group_upcoming || previous.ui.upcoming_side !== cfg.ui.upcoming_side || previous.ui.show_shortcuts !== cfg.ui.show_shortcuts)) {
     refreshDetails();
   }
   refreshSideUpcoming();
@@ -1411,6 +1441,44 @@ function drawMcpIndicator(): void {
   const label = `MCP server running on ${m.url} · ${mcpActivityText(m, state.now)}`;
   b.title = label;
   b.setAttribute("aria-label", label);
+}
+
+// ---- update indicator (bottom of the sidebar, while a newer version is out) ----
+
+/** A version installed by the updater, waiting for horin to restart. */
+let installedUpdate: string | null = null;
+
+/** Shows what the last update check found: a newer version (unless skipped), or one that
+ *  only needs a restart. */
+async function refreshUpdateIndicator(): Promise<void> {
+  const b = $("update-indicator");
+  let label: string | null = null;
+  let title = "";
+  if (installedUpdate) {
+    label = "Restart";
+    title = `horin ${installedUpdate} is installed. Click to restart and use it.`;
+  } else {
+    const s = await api.updateStatus().catch(() => null);
+    if (s?.available && !s.skipped) {
+      label = "Update";
+      title = `horin ${s.available} is available (you have ${s.current}). Click to update.`;
+    }
+  }
+  b.hidden = label === null;
+  if (label === null) return;
+  b.querySelector(".label")!.textContent = label;
+  b.title = title;
+  b.setAttribute("aria-label", title);
+}
+
+async function updateIndicatorClicked(): Promise<void> {
+  if (installedUpdate) {
+    const restart = await confirm("Restart horin?", `horin ${installedUpdate} is installed. Restart now to use it?`, "Restart");
+    if (restart) await api.restartApp();
+    return;
+  }
+  // A check by hand offers the update again, even after Later.
+  await checkForUpdates();
 }
 
 // ---- onboarding (SPEC.md §4.1) ----
@@ -1519,6 +1587,7 @@ async function boot(): Promise<void> {
   setupChrome();
   detectScrollbars();
   const b = await api.boot();
+  setLocale(b.locale);
   state.version = b.version;
   state.timeZone = b.time_zone;
   systemAppearance = b.appearance;
@@ -1579,16 +1648,25 @@ async function boot(): Promise<void> {
     }),
     on<string>("toast", toast),
     on<string>("notice", toast),
-    on<UpdateChecked>("update://checked", (c) => void showUpdateChecked(c)),
-    on<null>("update://status", () => settings.refresh("General")),
+    on<UpdateChecked>("update://checked", (c) => {
+      void refreshUpdateIndicator();
+      void showUpdateChecked(c).then(({ installing }) => installing.then(refreshUpdateIndicator, refreshUpdateIndicator));
+    }),
+    on<null>("update://status", () => {
+      settings.refresh("General");
+      void refreshUpdateIndicator();
+    }),
     on<UpdateFailed>("update://failed", (f) => void showUpdateFailed(f)),
     on<string>("update://installed", async (version) => {
+      installedUpdate = version;
+      void refreshUpdateIndicator();
       const restart = await confirm("Update installed", `horin ${version} is installed. Restart now to use it?`, "Restart");
       if (restart) await api.restartApp();
     }),
   ]);
   for (const r of await api.takePending()) handleRequest(r);
   void refreshMcp();
+  void refreshUpdateIndicator();
   void api.cliStatus().then((installed) => (cliInstalled = installed), () => {});
 
   const action = changelogStartupAction(b.config.session.last_seen_version, b.version);
