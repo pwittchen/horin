@@ -52,12 +52,13 @@ fn main() {
     let config = config::load_from(&config::config_path());
     // The file as horin starts with it. One that doesn't parse counts as edited, so horin
     // leaves it alone until it is fixed instead of overwriting it with defaults.
-    let on_disk = std::fs::read_to_string(config::config_path())
-        .ok()
-        .map(|text| match config::parse(&text) {
-            Ok(_) => text,
-            Err(_) => String::new(),
-        });
+    let on_disk =
+        std::fs::read_to_string(config::config_path())
+            .ok()
+            .map(|text| match config::parse(&text) {
+                Ok(_) => text,
+                Err(_) => String::new(),
+            });
 
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())

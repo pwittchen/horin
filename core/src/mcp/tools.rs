@@ -596,8 +596,10 @@ async fn run(app: &AppHandle, caller: Caller, name: &str, a: Value) -> Result<Va
             let windows = windows(start, end, hours, a.include_weekends)?;
             let mut events =
                 scoped_events(app, caller, start, end, a.calendar_ids.as_ref()).await?;
-            let all_day_calendars =
-                lock(&app.state::<AppState>().config).calendars.busy_all_day.clone();
+            let all_day_calendars = lock(&app.state::<AppState>().config)
+                .calendars
+                .busy_all_day
+                .clone();
             // The user's own search also counts a busy-all-day calendar hidden in the sidebar
             // (a holidays calendar often is). Agents only ever see the calendars shared with them.
             let chosen = a.calendar_ids.as_ref().is_some_and(|c| !c.is_empty());
