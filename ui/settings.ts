@@ -437,6 +437,12 @@ export class Settings {
       this.duration(),
       this.defaultAlert(),
       this.toggle("Show notifications for event alerts", (c) => c.notifications.enabled, (c, v) => (c.notifications.enabled = v)),
+      this.calendarFilter(
+        "All-day events block free time",
+        (c) => c.calendars.busy_all_day,
+        (c, v) => (c.calendars.busy_all_day = v),
+        "None",
+      ),
       this.select(
         "Snap to",
         [
@@ -846,9 +852,14 @@ export class Settings {
     return this.row(label, input, get, set);
   }
 
-  /** A multi-choice list of calendars; none chosen means the visible ones. */
-  private calendarFilter(label: string, get: (c: Config) => string[], set: (c: Config, v: string[]) => void): HTMLElement {
-    const all: DropdownOption[] = [["", "Visible calendars"], ...state.accounts.flatMap((a) => a.calendars.map((c): DropdownOption => [c.id, c.title, a.title]))];
+  /** A multi-choice list of calendars; none chosen means `noneLabel` (by default the visible ones). */
+  private calendarFilter(
+    label: string,
+    get: (c: Config) => string[],
+    set: (c: Config, v: string[]) => void,
+    noneLabel = "Visible calendars",
+  ): HTMLElement {
+    const all: DropdownOption[] = [["", noneLabel], ...state.accounts.flatMap((a) => a.calendars.map((c): DropdownOption => [c.id, c.title, a.title]))];
     const dd = new Dropdown(
       all,
       (id) => {
@@ -864,7 +875,7 @@ export class Settings {
     this.dropdowns.push(dd);
     this.syncs.push(() => {
       const ids = get(this.cfg);
-      dd.el.textContent = ids.length === 0 ? "Visible calendars" : ids.length === 1 ? (state.calendars.get(ids[0])?.title ?? "1 calendar") : `${ids.length} calendars`;
+      dd.el.textContent = ids.length === 0 ? noneLabel : ids.length === 1 ? (state.calendars.get(ids[0])?.title ?? "1 calendar") : `${ids.length} calendars`;
     });
     return this.row(label, dd.el, get, set);
   }
@@ -929,6 +940,8 @@ export const HINTS: Record<string, string> = {
   "Default duration (min)": "How long a new event is, unless you drag out its time.",
   "Default alert": "The alert new events get. Send Test Alert shows what one looks like.",
   "Show notifications for event alerts": "Show each event's alerts as macOS notifications when they come due.",
+  "All-day events block free time":
+    "Finding free time (horin free, or an AI client over MCP) skips all-day events such as birthdays. All-day events in the calendars chosen here, such as holidays or time off, take up their whole day instead.",
   "Snap to": "Dragging and resizing events moves their start and end in steps of this many minutes.",
   // Menu Bar
   "Title length": "Event titles in the menu bar are shortened to this many characters.",

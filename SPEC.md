@@ -624,6 +624,7 @@ secondary_timezone = ""        # IANA name, e.g. "America/New_York"; empty = off
 hidden = []                    # calendarIdentifier values hidden in horin
 excluded = []                  # turned off in Settings → Accounts: not in the sidebar nor any view
 default = ""                   # calendarIdentifier for new events; empty = system default
+busy_all_day = []              # calendars whose all-day events block free time (holidays, time off)
 
 [events]
 default_duration = 30          # minutes
@@ -668,7 +669,8 @@ enabled = true                # event alerts as macOS notifications (8.5)
   - **Calendar:** default view, first day of week, time format, weekends, week numbers,
     declined events, day start, secondary time zone, default calendar, duration (with quick
     buttons for 15, 30 and 60 minutes), alert (with `Send Test Alert`, which shows a sample
-    notification), notifications.
+    notification), notifications, calendars whose all-day events block free time (none by
+    default).
   - A setting that differs from its default has a `Reset to default` button beside it.
   - **Menu Bar:** style picker with a live preview of each style, then the calendars used, title
     length, "soon" threshold, look-ahead, today only.
@@ -756,7 +758,7 @@ Same model as zora's MCP server:
 | `get_event`       | read  | full details: notes, attendees with status, recurrence, alarms, conference link |
 | `search_events`   | read  | text search over titles, locations and notes (default ±1 year)          |
 | `next_event`      | read  | the event the menu bar would show (7.2), with time until it starts / ends |
-| `find_free_time`  | read  | free slots of `duration` in a range, optionally within working hours (`09:00–18:00` default); busy = non-free, non-declined events in the given calendars |
+| `find_free_time`  | read  | free slots of `duration` in a range, optionally within working hours (`09:00–18:00` default); busy = timed events that aren't free, cancelled or declined in the given calendars, plus all-day events of `[calendars] busy_all_day` (even when marked free; for the user also when hidden in the sidebar) or all of them with `all_day_busy` |
 | `create_event`    | write | title, start, end / all-day, calendar (default calendar if omitted), location, notes, URL, alerts, simple repeat |
 | `update_event`    | write | patch any of the create fields; `span` = `this` / `future` for recurring events |
 | `delete_event`    | write | `span` as above                                                          |

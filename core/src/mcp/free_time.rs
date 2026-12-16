@@ -3,8 +3,25 @@
 //! Busy time is the union of the given busy intervals; free slots are the gaps of at least
 //! `duration` inside the range, optionally clipped to working hours on each day.
 
+use crate::model::Event;
+
 /// A half-open interval of milliseconds since the epoch.
 pub type Interval = (i64, i64);
+
+/// Whether `e` takes up time. Cancelled and declined events never do. Timed events do unless
+/// they are marked free. All-day events are skipped (birthdays, holidays of subscribed
+/// calendars), except in `all_day_calendars` (`[calendars] busy_all_day`) or when `all_day` is
+/// set: then they block their whole days, even when marked free, since holiday calendars mark
+/// their events free.
+pub fn is_busy(e: &Event, all_day_calendars: &[String], all_day: bool) -> bool {
+    if e.cancelled() || e.declined() {
+        return false;
+    }
+    if e.all_day {
+        return all_day || all_day_calendars.contains(&e.calendar_id);
+    }
+    !e.free()
+}
 
 /// Merges overlapping or touching intervals.
 pub fn merge(mut busy: Vec<Interval>) -> Vec<Interval> {
@@ -43,6 +60,7 @@ pub fn free_slots(windows: &[Interval], busy: Vec<Interval>, duration: i64) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::tests_support::event;
 
     #[test]
     fn merges() {
@@ -70,5 +88,32 @@ mod tests {
     fn all_free_and_all_busy() {
         assert_eq!(free_slots(&[(0, 60)], vec![], 60), vec![(0, 60)]);
         assert!(free_slots(&[(0, 60)], vec![(-10, 70)], 1).is_empty());
+    }
+
+    #[test]
+    fn busy_rules() {
+        let none: &[String] = &[];
+        let holidays = ["holidays".to_owned()];
+        let mut e = event();
+        assert!(is_busy(&e, none, false));
+        e.availability = "free".into();
+        assert!(!is_busy(&e, none, false));
+
+        let mut day = event();
+        day.all_day = true;
+        day.calendar_id = "holidays".into();
+        day.availability = "free".into();
+        assert!(!is_busy(&day, none, false));
+        assert!(is_busy(&day, &holidays, false));
+        assert!(is_busy(&day, none, true));
+        day.calendar_id = "birthdays".into();
+        assert!(!is_busy(&day, &holidays, false));
+
+        day.calendar_id = "holidays".into();
+        day.status = "cancelled".into();
+        assert!(!is_busy(&day, &holidays, true));
+        let mut declined = event();
+        declined.my_status = Some("declined".into());
+        assert!(!is_busy(&declined, none, true));
     }
 }

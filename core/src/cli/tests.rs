@@ -437,7 +437,10 @@ fn free_starts_now_today() {
     assert_eq!(a["start"], clock::iso_local(now()));
     assert_eq!(a["duration_minutes"], 60);
     assert_eq!(a["working_hours"], "any");
+    assert_eq!(a["all_day_busy"], false);
     assert!(out.contains("10:00–12:00  2h"), "{out}");
+    let (_, _, _, calls) = run_with(&["free", "1h", "--all-day"], answer);
+    assert_eq!(calls[0].1["all_day_busy"], true);
 }
 
 #[test]

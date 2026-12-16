@@ -143,7 +143,7 @@ fn all() -> Vec<Value> {
         tool(
             "find_free_time",
             "Find free time",
-            "Free slots of at least `duration_minutes` in a range. Busy time is every event that isn't marked free, cancelled or declined in the given calendars. By default only within working hours (09:00–18:00) on weekdays.",
+            "Free slots of at least `duration_minutes` in a range. Busy time is every timed event that isn't marked free, cancelled or declined in the given calendars. All-day events are skipped, except in the calendars the user chose in Settings (e.g. holidays, which block their whole day) or with `all_day_busy`. By default only within working hours (09:00–18:00) on weekdays.",
             &json!({
                 "start": time("Range start"),
                 "end": time("Range end"),
@@ -151,6 +151,7 @@ fn all() -> Vec<Value> {
                 "calendar_ids": ids,
                 "working_hours": {"type": "string", "description": "HH:MM-HH:MM, default 09:00-18:00; \"any\" for the whole day"},
                 "include_weekends": {"type": "boolean", "description": "Default false"},
+                "all_day_busy": {"type": "boolean", "description": "Count every all-day event as busy, even ones marked free. Default false"},
             }),
             &["start", "end", "duration_minutes"],
             true,
@@ -374,6 +375,8 @@ struct FreeArgs {
     working_hours: Option<String>,
     #[serde(default)]
     include_weekends: bool,
+    #[serde(default)]
+    all_day_busy: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -591,10 +594,26 @@ async fn run(app: &AppHandle, caller: Caller, name: &str, a: Value) -> Result<Va
             let duration = a.duration_minutes.max(5) * MINUTE;
             let hours = a.working_hours.as_deref().unwrap_or("09:00-18:00");
             let windows = windows(start, end, hours, a.include_weekends)?;
-            let events = scoped_events(app, caller, start, end, a.calendar_ids.as_ref()).await?;
+            let mut events =
+                scoped_events(app, caller, start, end, a.calendar_ids.as_ref()).await?;
+            let all_day_calendars =
+                lock(&app.state::<AppState>().config).calendars.busy_all_day.clone();
+            // The user's own search also counts a busy-all-day calendar hidden in the sidebar
+            // (a holidays calendar often is). Agents only ever see the calendars shared with them.
+            let chosen = a.calendar_ids.as_ref().is_some_and(|c| !c.is_empty());
+            if caller == Caller::User && !chosen && !all_day_calendars.is_empty() {
+                let ids: HashSet<String> = all_day_calendars.iter().cloned().collect();
+                let seen: HashSet<String> = events.iter().map(|e| e.id.clone()).collect();
+                let extra = actions::events(app, start, end, Some(ids)).await?;
+                events.extend(
+                    extra
+                        .into_iter()
+                        .filter(|e| e.all_day && !seen.contains(&e.id)),
+                );
+            }
             let busy: Vec<(i64, i64)> = events
                 .iter()
-                .filter(|e| !e.free() && !e.cancelled() && !e.declined() && !e.all_day)
+                .filter(|e| super::free_time::is_busy(e, &all_day_calendars, a.all_day_busy))
                 .map(|e| (e.start, e.end))
                 .collect();
             let slots = super::free_time::free_slots(&windows, busy, duration);

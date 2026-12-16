@@ -195,6 +195,9 @@ pub struct CalendarsConfig {
     pub excluded: Vec<String>,
     /// `calendarIdentifier` for new events; empty = system default.
     pub default: String,
+    /// `calendarIdentifier` values whose all-day events count as busy when finding free time
+    /// (e.g. holidays, out of office). Other all-day events are skipped.
+    pub busy_all_day: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -626,6 +629,7 @@ mod tests {
         cfg.menubar.style = MenubarStyle::Countdown;
         cfg.calendars.hidden = vec!["a".into()];
         cfg.calendars.excluded = vec!["b".into()];
+        cfg.calendars.busy_all_day = vec!["c".into()];
         cfg.session.last_view = Some("month".into());
         let text = toml::to_string_pretty(&cfg).unwrap();
         assert!(text.contains("style = \"countdown\""));

@@ -31,7 +31,7 @@ export interface Config {
     visible_hours: number;
     secondary_timezone: string;
   };
-  calendars: { hidden: string[]; excluded: string[]; default: string };
+  calendars: { hidden: string[]; excluded: string[]; default: string; busy_all_day: string[] };
   events: { default_duration: number; default_alert: number; snap_minutes: number };
   menubar: {
     style: MenubarStyle;

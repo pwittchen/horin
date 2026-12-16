@@ -29,6 +29,7 @@ Agenda
   show <event>                   Everything about an event
   free <duration>                Free time              [--from DAY] [--days N]
                                                         [--hours 09:00-18:00 | any] [--weekends]
+                                                        [--all-day]  (all-day events count as busy)
   calendars                      Accounts and calendars
 
 Events
@@ -88,6 +89,7 @@ const BOOL_FLAGS: &[&str] = &[
     "--json",
     "--ids",
     "--weekends",
+    "--all-day",
     "--free",
     "--busy",
     "--future",
@@ -690,6 +692,7 @@ fn free(ctx: &mut Ctx, a: &Args, w: &mut Out) -> Result<i32, Fail> {
         "end": clock::iso_local(end),
         "duration_minutes": minutes,
         "include_weekends": a.has("--weekends"),
+        "all_day_busy": a.has("--all-day"),
     });
     if let Some(h) = a.value("--hours") {
         args["working_hours"] = json!(h);

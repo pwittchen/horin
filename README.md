@@ -114,6 +114,7 @@ horin today                                         # today's agenda
 horin week                                          # the next 7 days
 horin next                                          # what the menu bar shows
 horin free 1h --days 3                              # free slots of an hour
+horin free 1h --all-day                             # ... with all-day events as busy
 horin add "Deep work" tomorrow 9:00-11:00 -c Work   # create an event
 horin edit Standup --start 9:30                     # move the next "Standup"
 horin search dentist --json                         # machine-readable output
