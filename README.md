@@ -80,6 +80,17 @@ cargo audit                         # dependency advisories
 `npm run app` builds and opens a real app bundle (`target/debug/bundle/macos/horin.app`), with
 its `Info.plist` and entitlements; `npm run tauri dev` runs the binary unbundled.
 
+Before pushing, run every check CI runs in one go:
+
+```sh
+scripts/test.sh
+```
+
+It runs `cargo lint`, `cargo fmt --check`, `cargo audit`, `npm audit`, a TypeScript type check
+(`tsc --noEmit`), `cargo test` and `npm test`, the same way CI does. Every check runs even if
+an earlier one fails, and a summary at the end lists what failed (exit code 1 then). Needs
+`cargo-audit` (`cargo install cargo-audit`).
+
 ## MCP
 
 The MCP server is off by default. Turn it on in Settings → MCP and use **Copy client config**.
