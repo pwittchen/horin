@@ -409,13 +409,16 @@ pub fn get_config(state: State<'_, AppState>) -> Config {
     state.config()
 }
 
-/// Saves the config from Settings; window geometry and the session stay the backend's.
+/// Saves the config from Settings; window geometry and the session stay the backend's. Only
+/// the settings that differ from the backend's copy are applied, on top of edits made to the
+/// file outside horin that Settings hasn't seen yet.
 #[tauri::command]
 pub fn set_config(app: AppHandle, state: State<'_, AppState>, cfg: Config) {
+    let base = state.config();
     state.update_config(&app, move |current| {
         let window = current.window.clone();
         let session = current.session.clone();
-        *current = cfg;
+        *current = config::rebase(&base, &cfg, current);
         current.window = window;
         current.session = session;
     });
@@ -431,10 +434,10 @@ pub fn set_session(state: State<'_, AppState>, view: String, date: String) {
 
 /// Opens `config.toml` in the default text editor.
 #[tauri::command]
-pub fn open_config_file(state: State<'_, AppState>) -> CmdResult<()> {
+pub fn open_config_file(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
     let path = config::config_path();
     if !path.exists() {
-        state.save_config();
+        state.save_config(&app);
     }
     Command::new("/usr/bin/open")
         .arg("-t")
@@ -442,23 +445,6 @@ pub fn open_config_file(state: State<'_, AppState>) -> CmdResult<()> {
         .status()
         .map_err(err)
         .map(|_| ())
-}
-
-/// Re-reads `config.toml` if it was edited outside horin; returns the new config then.
-#[tauri::command]
-pub fn reload_config(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Option<Config>> {
-    let Ok(text) = std::fs::read_to_string(config::config_path()) else {
-        return Ok(None);
-    };
-    let current = state.config();
-    let cfg = config::parse_edited(&text, &current)
-        .map_err(|e| format!("Invalid config: {}", e.message()))?;
-    if cfg == current {
-        return Ok(None);
-    }
-    let new = cfg.clone();
-    state.update_config(&app, move |c| *c = cfg);
-    Ok(Some(new))
 }
 
 #[tauri::command]
@@ -645,9 +631,9 @@ pub async fn get_changelog() -> CmdResult<Vec<crate::update::ChangelogEntry>> {
 }
 
 #[tauri::command]
-pub fn mark_changelog_seen(state: State<'_, AppState>, version: String) {
+pub fn mark_changelog_seen(app: AppHandle, state: State<'_, AppState>, version: String) {
     lock(&state.config).session.last_seen_version = Some(version);
-    state.save_config();
+    state.save_config(&app);
 }
 
 /// When horin last checked for updates and whether a newer version is out.
@@ -671,7 +657,7 @@ pub async fn test_notification(app: AppHandle) -> crate::notify::TestResult {
 
 #[tauri::command]
 pub fn restart_app(app: AppHandle, state: State<'_, AppState>) {
-    state.save_config();
+    state.save_config(&app);
     app.request_restart();
 }
 

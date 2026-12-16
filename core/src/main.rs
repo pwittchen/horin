@@ -50,6 +50,14 @@ fn main() {
         unsafe { std::env::remove_var(control::BACKGROUND_ENV) };
     }
     let config = config::load_from(&config::config_path());
+    // The file as horin starts with it. One that doesn't parse counts as edited, so horin
+    // leaves it alone until it is fixed instead of overwriting it with defaults.
+    let on_disk = std::fs::read_to_string(config::config_path())
+        .ok()
+        .map(|text| match config::parse(&text) {
+            Ok(_) => text,
+            Err(_) => String::new(),
+        });
 
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -57,13 +65,13 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
-        .manage(AppState::new(config))
+        .manage(AppState::new(config, on_disk))
         .menu(menu::build)
         .on_menu_event(|app, event| on_menu_event(app, &event))
         .setup(move |app| {
             let handle = app.handle().clone();
             let state = app.state::<AppState>();
-            state.save_config();
+            state.save_config(&handle);
             let cfg = state.config();
 
             windows::set_dock_visible(&handle, cfg.app.show_in_dock);
@@ -144,7 +152,6 @@ fn main() {
             commands::set_config,
             commands::set_session,
             commands::open_config_file,
-            commands::reload_config,
             commands::get_theme,
             commands::list_themes,
             commands::system_appearance,
@@ -177,7 +184,7 @@ fn main() {
             RunEvent::Reopen { .. } => windows::open_main(app, None),
             RunEvent::Exit => {
                 let state = app.state::<AppState>();
-                state.save_config();
+                state.save_config(app);
                 state.mcp.stop();
                 control::stop();
             }
@@ -264,12 +271,16 @@ fn on_window_event(window: &Window, event: &WindowEvent) {
         }
         WindowEvent::Focused(true) => {
             control::refresh_cli(app);
+            // Edits made to config.toml outside horin apply when you come back (SPEC.md §10).
+            if let Err(e) = app.state::<AppState>().reload_config(app) {
+                let _ = app.emit_to(windows::MAIN, "toast", e);
+            }
             let _ = app.emit_to(windows::MAIN, "window://focused", ());
         }
         WindowEvent::ThemeChanged(_) => {
             let _ = app.emit("theme://changed", windows::system_appearance());
         }
-        WindowEvent::Destroyed => app.state::<AppState>().save_config(),
+        WindowEvent::Destroyed => app.state::<AppState>().save_config(app),
         _ => {}
     }
 }

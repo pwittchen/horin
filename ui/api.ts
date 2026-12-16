@@ -313,7 +313,6 @@ export const api = {
   setConfig: (cfg: Config) => invoke<void>("set_config", { cfg }),
   setSession: (view: string, date: string) => invoke<void>("set_session", { view, date }),
   openConfigFile: () => invoke<void>("open_config_file"),
-  reloadConfig: () => invoke<Config | null>("reload_config"),
   getTheme: (name: string) => invoke<ThemeFile>("get_theme", { name }),
   listThemes: () => invoke<string[]>("list_themes"),
   systemAppearance: () => invoke<"light" | "dark">("system_appearance"),

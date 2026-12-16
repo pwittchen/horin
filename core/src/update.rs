@@ -182,7 +182,7 @@ fn record_check(app: &AppHandle, latest: &str) {
         cfg.session.last_update_check = Some(crate::clock::now_ms());
         cfg.session.latest_version = Some(latest.to_owned());
     }
-    state.save_config();
+    state.save_config(app);
     let _ = app.emit("update://status", ());
 }
 
@@ -241,7 +241,7 @@ pub fn answer(app: &AppHandle, answer: &str) {
             if let Ok(mut cfg) = state.config.lock() {
                 cfg.session.skipped_version = Some(release.version);
             }
-            state.save_config();
+            state.save_config(app);
         }
         _ => {}
     }

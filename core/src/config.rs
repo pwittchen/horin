@@ -465,15 +465,52 @@ fn missing_keys(have: &toml::Table, want: &toml::Table) -> bool {
         })
 }
 
-pub fn save_to(path: &Path, cfg: &Config) -> io::Result<()> {
+/// Writes `cfg` to `path` and returns the text written.
+pub fn save_to(path: &Path, cfg: &Config) -> io::Result<String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
     let text = toml::to_string_pretty(cfg).map_err(io::Error::other)?;
     // Write to a temp file and rename, so a crash never leaves a half-written config.
     let tmp = path.with_extension("toml.tmp");
-    fs::write(&tmp, text)?;
-    fs::rename(&tmp, path)
+    fs::write(&tmp, &text)?;
+    fs::rename(&tmp, path)?;
+    Ok(text)
+}
+
+/// `theirs` with the settings `mine` changed from `base` put on top: a Settings change made
+/// on an older copy of the config keeps edits made to the file in the meantime.
+pub fn rebase(base: &Config, mine: &Config, theirs: &Config) -> Config {
+    let (Ok(b), Ok(m), Ok(mut t)) = (
+        toml::Value::try_from(base),
+        toml::Value::try_from(mine),
+        toml::Value::try_from(theirs),
+    ) else {
+        return mine.clone();
+    };
+    overlay(&mut t, &b, &m);
+    t.try_into().unwrap_or_else(|_| mine.clone())
+}
+
+fn overlay(theirs: &mut toml::Value, base: &toml::Value, mine: &toml::Value) {
+    match (theirs, base, mine) {
+        (toml::Value::Table(t), toml::Value::Table(b), toml::Value::Table(m)) => {
+            for (key, mv) in m {
+                match (t.get_mut(key), b.get(key)) {
+                    (Some(tv), Some(bv)) => overlay(tv, bv, mv),
+                    (_, bv) if bv != Some(mv) => {
+                        t.insert(key.clone(), mv.clone());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        (theirs, base, mine) => {
+            if base != mine {
+                *theirs = mine.clone();
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -673,6 +710,27 @@ mod tests {
         fs::write(&path, "[ui]\ntheme = 1\n").unwrap();
         assert_eq!(load_from(&path), Config::default());
         assert_eq!(fs::read_to_string(&path).unwrap(), "[ui]\ntheme = 1\n");
+    }
+
+    #[test]
+    fn rebase_keeps_both_sides_changes() {
+        let base = Config::default();
+        let mut mine = base.clone();
+        mine.view.show_weekends = false;
+        mine.calendars.busy_all_day = vec!["holidays".into()];
+        let mut theirs = base.clone();
+        theirs.ui.theme = "nord".into();
+        theirs.calendars.hidden = vec!["work".into()];
+        let merged = rebase(&base, &mine, &theirs);
+        assert!(!merged.view.show_weekends);
+        assert_eq!(merged.calendars.busy_all_day, vec!["holidays".to_owned()]);
+        assert_eq!(merged.ui.theme, "nord");
+        assert_eq!(merged.calendars.hidden, vec!["work".to_owned()]);
+        // Both changed the same setting: mine wins.
+        mine.ui.theme = "dracula".into();
+        assert_eq!(rebase(&base, &mine, &theirs).ui.theme, "dracula");
+        // Nothing changed on my side: theirs as it is.
+        assert_eq!(rebase(&base, &base, &theirs), theirs);
     }
 
     #[test]
