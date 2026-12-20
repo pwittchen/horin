@@ -14,8 +14,7 @@ bun run preview   # build, then serve dist/ (PORT env var, default 3000)
 - Look: Linear/shadcn style on top of that palette: hairline borders (`--line`), a faint inset
   highlight on cards, buttons and terminal windows (`--highlight`), solid text colours (no
   gradient text), a soft light and the faint week grid behind the hero, and cards lit under the
-  cursor (`script.js`). The hero opens with a "See what's new" pill to the latest release notes;
-  every section's title has a small label above it (`.eyebrow`).
+  cursor (`script.js`). The hero opens with a "See what's new" pill to the latest release notes.
 - The window preview is a mock of the week view drawn in HTML. `script.js` fills in the
   visitor's current week, the now line and the world clocks, and recolors it with the theme
   picked under it (`DARK` / `LIGHT` tables, from `themes/*.toml`). Keep its layout in step with
