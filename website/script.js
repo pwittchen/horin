@@ -1,13 +1,11 @@
 import { onThemeChange, pageIsDark } from "./theme.js";
 
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const $ = (id) => document.getElementById(id);
 
 // ---------------------------------------------------------------------------------------------
 // Theme palettes of the window preview: the base tokens of the built-in `horin` palette
-// (SPEC.md §9) and of a few of the bundled themes (themes/*.toml); the caption says there are more.
-// Nord is dark only.
+// (SPEC.md §9) and of a few of the bundled themes (themes/*.toml). Nord is
+// dark only.
 const DARK = {
   horin: { bg: "#0f0f10", side: "#161618", text: "#ededed", muted: "#8a8a8f", border: "#2a2a2e", accent: "#ff6369" },
   catppuccin: { bg: "#1e1e2e", side: "#181825", text: "#cdd6f4", muted: "#9399b2", border: "#313244", accent: "#cba6f7" },
@@ -356,55 +354,3 @@ if (modal) {
   });
   modal.addEventListener("close", () => frame.replaceChildren());
 }
-
-// ---------------------------------------------------------------------------------------------
-// Scroll reveal, staggered within each section.
-document.querySelectorAll("section").forEach((section) => {
-  section.querySelectorAll(".reveal").forEach((el, i) => {
-    el.style.setProperty("--delay", `${Math.min(i, 6) * 70}ms`);
-  });
-});
-
-const observer = new IntersectionObserver(
-  (entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        entry.target.classList.add("in");
-        entry.target.addEventListener("transitionend", () => entry.target.classList.add("done"), { once: true });
-        observer.unobserve(entry.target);
-      }
-    }
-  },
-  { threshold: 0.12, rootMargin: "0px 0px -40px 0px" },
-);
-document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
-observer.observe(document.querySelector(".showcase"));
-
-// ---------------------------------------------------------------------------------------------
-// Hero tagline types itself out.
-const typed = document.querySelector(".typed");
-const caret = document.querySelector(".caret-line");
-if (typed && !reducedMotion) {
-  const text = typed.dataset.type;
-  typed.textContent = "";
-  (async () => {
-    await sleep(700);
-    for (const ch of text) {
-      typed.textContent += ch;
-      await sleep(55 + Math.random() * 70);
-    }
-    await sleep(1600);
-    caret.style.visibility = "hidden";
-  })();
-} else {
-  caret.style.visibility = "hidden";
-}
-
-// Cards light up under the cursor (style.css, .card::before): one listener for the whole page.
-document.addEventListener("pointermove", (e) => {
-  const card = e.target instanceof Element && e.target.closest(".card");
-  if (!card) return;
-  const r = card.getBoundingClientRect();
-  card.style.setProperty("--mx", `${e.clientX - r.left}px`);
-  card.style.setProperty("--my", `${e.clientY - r.top}px`);
-});

@@ -17,7 +17,6 @@
   <link rel="alternate" type="text/markdown" href="/llms.txt" title="llms.txt">
   <script>
     // Apply the saved theme before first paint to avoid a flash.
-    document.documentElement.classList.add("js");
     try {
       const t = localStorage.getItem("horin-theme");
       if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
@@ -39,10 +38,9 @@
       <span>horin</span>
     </a>
     <nav class="nav-links">
-      <a href="#features"><span class="dot c-blue" aria-hidden="true"></span>features</a>
-      <a href="#agents"><span class="dot c-purple" aria-hidden="true"></span>agents</a>
-      <a href="#cli"><span class="dot c-orange" aria-hidden="true"></span>cli</a>
-      <a class="nav-cta" href="#download">install</a>
+      <a href="#features">features</a>
+      <a href="#agents">agents</a>
+      <a href="#download">install</a>
       <a href="https://github.com/pwittchen/horin" aria-label="GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
       <button class="theme-toggle" type="button" aria-label="Theme: System" title="Theme: System">
         <svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg>
@@ -54,23 +52,15 @@
 
   <main id="top">
     <section class="hero">
-      <!-- A faint week grid with a now line, like the app's time grid. -->
-      <div class="hero-grid" aria-hidden="true"><span class="hero-now"></span></div>
-      <img class="hero-icon reveal" src="icon.png" alt="horin app icon" width="128" height="128">
-      <a class="announce reveal" href="https://github.com/pwittchen/horin/releases/latest"><span class="announce-tag">Release notes</span>See what's new <span class="arrow" aria-hidden="true">→</span></a>
-      <h1 class="reveal">horin</h1>
-      <p class="hero-lead reveal"><span class="typed-wrap"><span class="typed" data-type="time, on your terms.">time, on your terms.</span><span class="caret-line" aria-hidden="true"></span></span></p>
-      <p class="hero-sub reveal">A minimalistic, fast, native calendar for macOS.<br>Rust + Tauri. No sign-in. No telemetry. No noise.</p>
-      <div class="hero-cta reveal">
-        <button class="install-cmd" type="button" data-fast-goal="copy_brew_command" data-fast-goal-location="hero" aria-label="Copy the Homebrew install command"><span class="dollar">$</span><code>brew install --cask pwittchen/tap/horin</code><svg class="icon-copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><svg class="icon-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3.5 3.5L13 4.5"/></svg></button>
-        <div class="hero-buttons">
-          <a class="btn btn-primary" data-fast-goal="download_dmg" data-fast-goal-arch="aarch64" data-fast-goal-location="hero" href="https://github.com/pwittchen/horin/releases/latest/download/horin-macos-aarch64.dmg"><svg class="apple" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>Download for Mac</a>
-          <a class="btn btn-video" href="https://www.youtube.com/watch?v=0d1XCIsRKFw" data-video="0d1XCIsRKFw"><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.25"/><path d="M6.5 5.4v5.2L10.7 8z"/></svg>Watch the video</a>
-        </div>
+      <img class="hero-icon" src="icon.png" alt="horin app icon" width="80" height="80">
+      <h1>horin</h1>
+      <a class="ph-badge" href="https://www.producthunt.com/products/horin?embed=true&amp;utm_source=badge-top-post-badge&amp;utm_medium=badge&amp;utm_campaign=badge-horin" target="_blank" rel="noopener noreferrer"><img class="ph-light" alt="horin - a minimalistic, fast, native calendar for macOS | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/top-post-badge.svg?post_id=1345447&amp;theme=light&amp;period=daily&amp;t=1797158700287"><img class="ph-dark" alt="horin - a minimalistic, fast, native calendar for macOS | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/top-post-badge.svg?post_id=1345447&amp;theme=dark&amp;period=daily&amp;t=1797158761813"></a>
+      <p class="hero-lead">A minimalistic, fast, native calendar for macOS.</p>
+      <div class="cta">
+        <a class="btn-primary" data-fast-goal="download_dmg" data-fast-goal-arch="aarch64" data-fast-goal-location="hero" href="https://github.com/pwittchen/horin/releases/latest/download/horin-macos-aarch64.dmg"><svg class="apple" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>Download for Mac</a>
+        <button class="install-cmd" type="button" data-fast-goal="copy_brew_command" data-fast-goal-location="hero" aria-label="Copy the Homebrew install command"><code>brew install --cask pwittchen/tap/horin</code><svg class="icon-copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><svg class="icon-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3.5 3.5L13 4.5"/></svg></button>
       </div>
-      <p class="note reveal">macOS 14+ · Apple Silicon · on an Intel Mac? <a data-fast-goal="download_dmg" data-fast-goal-arch="x86_64" data-fast-goal-location="hero" href="https://github.com/pwittchen/horin/releases/latest/download/horin-macos-x86_64.dmg">Download for Intel</a><br>free &amp; open source</p>
-      <a class="ph-badge reveal" href="https://www.producthunt.com/products/horin?embed=true&amp;utm_source=badge-top-post-badge&amp;utm_medium=badge&amp;utm_campaign=badge-horin" target="_blank" rel="noopener noreferrer"><img class="ph-light" alt="horin - a minimalistic, fast, native calendar for macOS | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/top-post-badge.svg?post_id=1345447&amp;theme=light&amp;period=daily&amp;t=1797158700287"><img class="ph-dark" alt="horin - a minimalistic, fast, native calendar for macOS | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/top-post-badge.svg?post_id=1345447&amp;theme=dark&amp;period=daily&amp;t=1797158761813"></a>
-      <a class="scroll-hint" href="#preview" aria-label="Scroll to the preview"><span>scroll</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
+      <p class="note">macOS 14+ · free &amp; open source · on an Intel Mac? <a data-fast-goal="download_dmg" data-fast-goal-arch="x86_64" data-fast-goal-location="hero" href="https://github.com/pwittchen/horin/releases/latest/download/horin-macos-x86_64.dmg">download for Intel</a> · <a href="https://www.youtube.com/watch?v=0d1XCIsRKFw" data-video="0d1XCIsRKFw">watch the video</a></p>
     </section>
 
     <!-- Mirrors the app's week view (ui/views, ui/sidebar.ts): sidebar with mini month, calendars
@@ -108,80 +98,43 @@
           <div class="hw-year" id="year"></div>
         </div>
       </div>
-      <div class="theme-picker reveal" role="radiogroup" aria-label="Theme of the preview" id="theme-picker"></div>
-      <p class="caption reveal">17 bundled themes, each in light and dark.<br>Try a few on the window above. There are eleven more in the app.</p>
+      <div class="theme-picker" role="radiogroup" aria-label="Theme of the preview" id="theme-picker"></div>
     </section>
 
     <section id="features" class="features">
-      <h2 class="reveal">Quiet. Fast. Yours.</h2>
+      <h2>Quiet. Fast. Yours.</h2>
       <div class="grid">
-        <article class="card reveal">
-          <span class="card-no">01</span>
+        <div>
           <h3>No sign-in, ever</h3>
-          <p>Google, iCloud, Exchange and CalDAV accounts come from System Settings → Internet Accounts through EventKit. horin never talks to Google and holds no API keys.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">02</span>
-          <h3>Day, Week, Month, Year</h3>
-          <p>Switch with <kbd>D</kbd> <kbd>W</kbd> <kbd>M</kbd> <kbd>Y</kbd>. A mini month in the sidebar, calendars grouped by account, shown or hidden without touching your other devices.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">03</span>
-          <h3>Drag to create</h3>
-          <p>Drag on the grid or press <kbd>C</kbd>. Move, resize, edit and delete events; alerts arrive as macOS notifications. Every change can be undone with <kbd>⌘Z</kbd>.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">04</span>
-          <h3>One-click Join</h3>
-          <p>A <strong>Join</strong> button for Google Meet, Zoom, Teams, Webex and Slack links, in the event and in the menu bar. <kbd>⌘J</kbd> joins the next one.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">05</span>
+          <p>Google, iCloud, Exchange and CalDAV calendars come straight from macOS. horin holds no API keys.</p>
+        </div>
+        <div>
+          <h3>Day, week, month, year</h3>
+          <p>Switch with a single key. Drag to create, move and resize events, and undo anything with <kbd>⌘Z</kbd>.</p>
+        </div>
+        <div>
           <h3>Next up, in the menu bar</h3>
-          <p>Your next event and a countdown (<code>Design review · in 12m</code>), with today's agenda in a popover. Four styles, down to just an icon.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">06</span>
+          <p>A countdown, today’s agenda and a one-click <strong>Join</strong> for calls, without opening the window.</p>
+        </div>
+        <div>
           <h3>Keyboard-first</h3>
-          <p>A command palette (<kbd>⌘K</kbd>) with event search, single-key navigation and a global shortcut (<kbd>⌃⌥⌘C</kbd>) to bring horin up from anywhere.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">07</span>
-          <h3>World clocks</h3>
-          <p>Clocks for the cities you work with in the sidebar, and an optional secondary time zone column next to the grid.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">08</span>
-          <h3>A calendar your agents can use</h3>
-          <p>An optional local MCP server lets Claude Code and other agents read your calendars, find free time and create events. Off by default.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">09</span>
-          <h3>From the terminal</h3>
-          <p>The <code>horin</code> command: today's agenda, search, free slots, create, edit and delete events, with <code>--json</code> for scripts.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">10</span>
+          <p>A command palette with event search, <kbd>⌘K</kbd>, and a shortcut to bring horin up from anywhere.</p>
+        </div>
+        <div>
           <h3>Tuned in plain text</h3>
-          <p>Everything lives in <code>~/.horin/config.toml</code>, applied live. The Settings window (<kbd>⌘,</kbd>) edits the same file.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">11</span>
-          <h3>17 themes</h3>
-          <p>Catppuccin, gruvbox, Nord, Tokyo Night, Kanagawa, Rosé Pine and more, light and dark, following the system. Bring your own in <code>~/.horin/themes/</code>.</p>
-        </article>
-        <article class="card reveal">
-          <span class="card-no">12</span>
+          <p>One TOML file, applied live. 17 themes, light and dark, and world clocks for the cities you work with.</p>
+        </div>
+        <div>
           <h3>Nothing phones home</h3>
-          <p>No account, no server, no telemetry, no built-in AI. macOS syncs your calendars; horin shows them. Updates come from GitHub Releases.</p>
-        </article>
+          <p>No account, no server, no telemetry, no built-in AI. macOS syncs your calendars; horin shows them.</p>
+        </div>
       </div>
+      <p class="note"><a href="https://github.com/pwittchen/horin/blob/master/SPEC.md#15-keyboard-shortcuts-summary">All shortcuts</a> · <a href="https://github.com/pwittchen/horin/blob/master/SPEC.md#10-configuration">configuration</a></p>
     </section>
 
-    <section id="menubar" class="menubar-section">
-      <h2 class="reveal">Your next meeting, one glance away.</h2>
-      <p class="lead reveal">A countdown to what's next, today's agenda in a popover and a Join button, without opening the window.</p>
-      <div class="mb-stage reveal" aria-hidden="true">
+    <section id="menubar" class="menubar">
+      <h2>Your next meeting, one glance away.</h2>
+      <div class="mb-stage" aria-hidden="true">
         <div class="mb-bar">
           <span class="mb-apple"><svg viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg></span>
           <b>horin</b><span class="mb-menu">File</span><span class="mb-menu">Edit</span><span class="mb-menu">View</span><span class="mb-menu">Window</span>
@@ -203,20 +156,26 @@
           <div class="mb-ft"><span>Open horin</span><span>New Event…</span><span>Settings…</span></div>
         </div>
       </div>
-      <div class="styles reveal">
-        <div><code>event_and_countdown</code><span class="pill"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12"/></svg>Design review · in 12m</span></div>
-        <div><code>countdown</code><span class="pill"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12"/></svg>in 12m</span></div>
-        <div><code>icon</code><span class="pill"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12"/></svg></span></div>
-        <div><code>off</code><span class="pill pill-off">—</span></div>
-      </div>
     </section>
 
     <section id="agents" class="agents">
-      <h2 class="reveal">Your AI agent can see your calendar.</h2>
-      <p class="lead reveal">Turn on the local MCP server in Settings and Claude Code, Claude Desktop or any other MCP client can read your calendars, find free time and plan your week with you.</p>
+      <h2>Your AI agent can see your calendar.</h2>
       <div class="agents-grid">
-        <div class="cli-window reveal">
-          <div class="cli-bar"><span class="lights"><i></i><i></i><i></i></span><span class="cli-title">claude</span></div>
+        <div class="notes">
+          <div>
+            <h3>Local only</h3>
+            <p>An MCP server on 127.0.0.1 for Claude Code and other clients, with a token kept in the Keychain.</p>
+          </div>
+          <div>
+            <h3>You stay in charge</h3>
+            <p>Off by default. Make it read-only, choose which calendars agents see, and undo their changes with <kbd>⌘Z</kbd>.</p>
+          </div>
+          <div>
+            <h3>In the terminal, too</h3>
+            <p>The <code>horin</code> command shows your agenda, finds free time and adds events. <a href="https://github.com/pwittchen/horin/blob/master/docs/cli.md">Every command</a></p>
+          </div>
+        </div>
+        <div class="cli-window">
 <pre class="cli-code"><code><span class="c-prompt">&gt;</span> Find me 90 minutes on Thursday afternoon
   and block it for writing the blog post.
 
@@ -228,121 +187,29 @@
 Done. <b>Write blog post</b> is on Thursday,
 14:00–15:30. Press ⌘Z in horin to undo.</code></pre>
         </div>
-        <div class="agents-side">
-          <div class="cli-window reveal">
-            <div class="cli-bar"><span class="lights"><i></i><i></i><i></i></span><span class="cli-title">connect</span></div>
-<pre class="cli-code"><code><span class="c-prompt">$</span> claude mcp add --scope user horin -- \
-    /Applications/horin.app/Contents/MacOS/horin mcp</code></pre>
-          </div>
-          <div class="tools reveal">
-            <code>list_calendars</code><code>list_events</code><code>get_event</code><code>search_events</code><code>next_event</code><code>find_free_time</code><code>create_event</code><code>update_event</code><code>delete_event</code><code>open_in_horin</code>
-          </div>
-        </div>
-      </div>
-      <div class="notes reveal">
-        <p><strong>Local only.</strong> Listens on 127.0.0.1, refuses browsers and other host names, and needs a bearer token kept in the Keychain.</p>
-        <p><strong>You stay in charge.</strong> Off by default. Turn off <em>Allow changes</em> for read-only, and choose which calendars agents can see.</p>
-        <p><strong>Nothing hidden.</strong> A plug icon shows while it runs, with a green dot when a client was active. Agent changes appear live and undo with <kbd>⌘Z</kbd>.</p>
-      </div>
-    </section>
-
-    <section id="cli" class="cli">
-      <h2 class="reveal">Your calendar, in the terminal.</h2>
-      <p class="lead reveal">The app doubles as the <code>horin</code> command. Homebrew links it for you; with the DMG, use <strong>horin → Install Command Line Tool…</strong></p>
-      <div class="cli-window config-window reveal">
-        <div class="cli-bar"><span class="lights"><i></i><i></i><i></i></span><span class="cli-title">~ — zsh</span></div>
-<pre class="cli-code"><code><span class="c-prompt">$</span> horin today
-<span class="c-sec">Friday, 4 December</span>
-  09:00–09:30  <span class="c-blue">●</span> Standup                <span class="c-com">Work</span>
-  11:00–12:00  <span class="c-red">●</span> Ship 0.2.1             <span class="c-com">Releases</span>
-  15:00–16:00  <span class="c-purple">●</span> Design review          <span class="c-com">Team · Google Meet</span>
-  17:30–18:30  <span class="c-green">●</span> Run                    <span class="c-com">Personal</span>
-
-<span class="c-prompt">$</span> horin free 1h --days 3
-  Fri 4 Dec   16:00–17:30
-  Mon 7 Dec   10:00–12:00, 14:00–18:00
-
-<span class="c-prompt">$</span> horin add <span class="c-str">"Deep work"</span> tomorrow 9:00-11:00 -c Work
-<span class="c-ok">✓</span> Created <b>Deep work</b> · Sat 5 Dec, 09:00–11:00 · Work
-
-<span class="c-prompt">$</span> horin search dentist --json  <span class="c-com"># for scripts and agents</span></code></pre>
-      </div>
-      <p class="keys-note reveal">macOS gives Calendar access to apps, not terminals, so the command asks the running app over a local socket. <a href="https://github.com/pwittchen/horin/blob/master/docs/cli.md">Every command →</a></p>
-    </section>
-
-    <section id="keys" class="shortcuts">
-      <h2 class="reveal">Never reach for the mouse.</h2>
-      <dl class="keys reveal">
-        <div><dt>Command palette &amp; search</dt><dd><kbd>⌘</kbd><kbd>K</kbd></dd></div>
-        <div><dt>New event</dt><dd><kbd>C</kbd><span class="or">/</span><kbd>⌘</kbd><kbd>N</kbd></dd></div>
-        <div><dt>Today</dt><dd><kbd>T</kbd></dd></div>
-        <div><dt>Previous / next period</dt><dd><kbd>K</kbd><span class="or">/</span><kbd>J</kbd></dd></div>
-        <div><dt>Day / Week / Month / Year</dt><dd><kbd>D</kbd><kbd>W</kbd><kbd>M</kbd><kbd>Y</kbd></dd></div>
-        <div><dt>Go to date</dt><dd><kbd>G</kbd></dd></div>
-        <div><dt>Join meeting</dt><dd><kbd>⌘</kbd><kbd>J</kbd></dd></div>
-        <div><dt>Undo / redo</dt><dd><kbd>⌘</kbd><kbd>Z</kbd><span class="or">/</span><kbd>⌘</kbd><kbd>⇧</kbd><kbd>Z</kbd></dd></div>
-        <div><dt>Toggle sidebar</dt><dd><kbd>⌘</kbd><kbd>\</kbd></dd></div>
-        <div><dt>Text size</dt><dd><kbd>⌘</kbd><kbd>+</kbd><span class="or">/</span><kbd>⌘</kbd><kbd>-</kbd></dd></div>
-        <div><dt>Switch appearance</dt><dd><kbd>⌘</kbd><kbd>⇧</kbd><kbd>L</kbd></dd></div>
-        <div><dt>Settings</dt><dd><kbd>⌘</kbd><kbd>,</kbd></dd></div>
-        <div><dt>Show horin from anywhere</dt><dd><kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd></dd></div>
-      </dl>
-      <p class="keys-note reveal">Single-letter shortcuts work whenever no text field is focused.</p>
-    </section>
-
-    <section id="config" class="config">
-      <h2 class="reveal">Tuned in plain text.</h2>
-      <p class="lead reveal">One TOML file, applied live on save. Edit it by hand or in the Settings window (<kbd>⌘,</kbd>): both stay in sync.</p>
-      <div class="cli-window config-window reveal">
-        <div class="cli-bar"><span class="lights"><i></i><i></i><i></i></span><span class="cli-title">~/.horin/config.toml</span></div>
-<pre class="cli-code"><code><span class="c-sec">[ui]</span>
-theme = <span class="c-str">"horin"</span>                <span class="c-com"># or any of the 17 bundled, or ~/.horin/themes/</span>
-mode = <span class="c-str">"system"</span>               <span class="c-com"># "system" | "light" | "dark"</span>
-time_zones = [<span class="c-str">"New York=America/New_York"</span>, <span class="c-str">"Asia/Tokyo"</span>]
-
-<span class="c-sec">[view]</span>
-default_view = <span class="c-str">"week"</span>         <span class="c-com"># "day" | "week" | "month" | "year"</span>
-first_day_of_week = <span class="c-str">"monday"</span>
-day_start_hour = <span class="c-num">8</span>
-secondary_timezone = <span class="c-str">"America/New_York"</span>
-
-<span class="c-sec">[events]</span>
-default_duration = <span class="c-num">30</span>          <span class="c-com"># minutes</span>
-default_alert = <span class="c-num">10</span>             <span class="c-com"># minutes before; -1 = none</span>
-
-<span class="c-sec">[menubar]</span>
-style = <span class="c-str">"event_and_countdown"</span>  <span class="c-com"># "countdown" | "icon" | "off"</span>
-soon_minutes = <span class="c-num">15</span>
-
-<span class="c-sec">[mcp]</span>
-enabled = <span class="c-num">false</span>               <span class="c-com"># the token lives in the Keychain</span>
-allow_changes = <span class="c-num">true</span></code></pre>
       </div>
     </section>
 
     <section id="download" class="download">
-      <img class="reveal" src="icon.png" alt="" width="72" height="72">
-      <p class="download-version reveal"><a class="version-pill" href="https://github.com/pwittchen/horin/releases/tag/v0.7.1">v0.7.1</a></p>
-      <h2 class="reveal">time, on your terms.</h2>
-      <p class="reveal">Free and open source. For macOS 14 or newer, on Apple Silicon or Intel.</p>
-      <div class="reveal">
-        <a class="btn btn-primary" data-fast-goal="download_dmg" data-fast-goal-arch="aarch64" data-fast-goal-location="download" href="https://github.com/pwittchen/horin/releases/latest/download/horin-macos-aarch64.dmg"><svg class="apple" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>Download for Mac</a>
-        <button class="install-cmd" type="button" data-fast-goal="copy_brew_command" data-fast-goal-location="download" aria-label="Copy the Homebrew install command"><span class="dollar">$</span><code>brew install --cask pwittchen/tap/horin</code><svg class="icon-copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><svg class="icon-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3.5 3.5L13 4.5"/></svg></button>
-        <p class="note">Installs <code>horin.app</code> and the <code>horin</code> command. horin updates itself; <code>brew upgrade --greedy</code> works too.<br><a data-fast-goal="download_dmg" data-fast-goal-arch="x86_64" data-fast-goal-location="download" href="https://github.com/pwittchen/horin/releases/latest/download/horin-macos-x86_64.dmg">Download for Intel</a> · <a href="https://github.com/pwittchen/horin/releases">Release notes &amp; previous versions</a> · <a href="https://github.com/pwittchen/horin">Source code</a></p>
+      <h2>Time, on your terms.</h2>
+      <div class="cta">
+        <a class="btn-primary" data-fast-goal="download_dmg" data-fast-goal-arch="aarch64" data-fast-goal-location="download" href="https://github.com/pwittchen/horin/releases/latest/download/horin-macos-aarch64.dmg"><svg class="apple" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>Download for Mac</a>
+        <button class="install-cmd" type="button" data-fast-goal="copy_brew_command" data-fast-goal-location="download" aria-label="Copy the Homebrew install command"><code>brew install --cask pwittchen/tap/horin</code><svg class="icon-copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><svg class="icon-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3.5 3.5L13 4.5"/></svg></button>
       </div>
+      <p class="note"><a class="version-pill" href="https://github.com/pwittchen/horin/releases/tag/v0.7.1">v0.7.1</a> · <a href="https://github.com/pwittchen/horin/releases">release notes</a> · <a data-fast-goal="download_dmg" data-fast-goal-arch="x86_64" data-fast-goal-location="download" href="https://github.com/pwittchen/horin/releases/latest/download/horin-macos-x86_64.dmg">Download for Intel</a></p>
     </section>
 
     <section id="contact" class="contact-section">
-      <h2 class="reveal">Contact &amp; Support</h2>
-      <p class="lead reveal">Questions, feedback or a bug report? Email me and I'll get back to you.<br>I am available for contracts, project development and consulting.</p>
-      <div class="contact reveal">
+      <h2>Contact &amp; Support</h2>
+      <p class="lead">Questions, feedback or a bug report? Email me and I'll get back to you. <br>I am available for contracts, project development and consulting.</p>
+      <div class="contact">
         <img class="contact-avatar" src="avatar.png" alt="Piotr Wittchen" width="64" height="64" loading="lazy">
         <div class="contact-body">
           <h3 class="contact-name">Piotr Wittchen</h3>
           <p class="contact-role">software engineer · creator of horin</p>
           <p class="contact-links"><a href="https://wittchen.io" target="_blank" rel="noopener">wittchen.io</a><span class="dot" aria-hidden="true">·</span><a href="https://github.com/pwittchen" target="_blank" rel="noopener">github.com/pwittchen</a><span class="dot" aria-hidden="true">·</span><a href="https://github.com/pwittchen/horin" target="_blank" rel="noopener">Source code</a></p>
         </div>
-        <a class="btn btn-primary contact-button" href="mailto:piotr@wittchen.io"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1.5"/><path d="M2.25 4.25 8 8.75l5.75-4.5"/></svg>piotr@wittchen.io</a>
+        <a class="btn-primary contact-button" href="mailto:piotr@wittchen.io"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1.5"/><path d="M2.25 4.25 8 8.75l5.75-4.5"/></svg>piotr@wittchen.io</a>
       </div>
     </section>
   </main>
