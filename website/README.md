@@ -20,8 +20,6 @@ bun run preview   # build, then serve dist/ (PORT env var, default 3000)
   the app (`ui/views`, `ui/sidebar.ts`) and the tables with the bundled themes.
 - The menu bar mock sits on `wallpaper-light.svg` / `wallpaper-dark.svg`, picked by the page theme
   (`--wallpaper` in `style.css`).
-- The version link in the download section is plain HTML; the release workflow bumps it with
-  the app version and redeploys the site.
 - `llms.txt` (an [llmstxt.org](https://llmstxt.org) index) and `llms-full.txt` (features, MCP,
   CLI, shortcuts and config in plain text), `robots.txt` and `og.png` (the share image, from
   `promo/01-hero.png`) are copied into `dist/` as is. Keep the `llms` files in sync with
