@@ -12,7 +12,7 @@ export type Access = "not-determined" | "denied" | "restricted" | "write-only" |
 
 export interface Config {
   app: { show_in_dock: boolean; launch_at_login: boolean; global_shortcut: string; keep_window_alive: boolean; open_events_in: { name: string; url: string } };
-  ui: { theme: string; mode: Mode; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; details_width: number; show_upcoming: boolean; group_upcoming: boolean; upcoming_side: "left" | "right"; calendars_side: "left" | "right"; today_style: "rounded" | "circle"; time_zones: string[]; show_weather: boolean; weather_unit: WeatherUnit | "system"; transparency: boolean; zoom: number; sidebar_text_size: number; calendar_text_size: number; show_shortcuts: boolean };
+  ui: { theme: string; mode: Mode; language: "system" | "en" | "zh-CN"; sidebar_visible: boolean; sidebar_width: number; details_visible: boolean; details_width: number; show_upcoming: boolean; group_upcoming: boolean; upcoming_side: "left" | "right"; calendars_side: "left" | "right"; today_style: "rounded" | "circle"; time_zones: string[]; show_weather: boolean; weather_unit: WeatherUnit | "system"; transparency: boolean; zoom: number; sidebar_text_size: number; calendar_text_size: number; show_shortcuts: boolean };
   view: {
     default_view: View;
     first_day_of_week: "system" | "monday" | "sunday" | "saturday";

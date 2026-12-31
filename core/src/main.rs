@@ -12,6 +12,7 @@ mod conference;
 mod config;
 mod control;
 mod eventkit;
+mod i18n;
 mod layout;
 mod mcp;
 mod menu;
@@ -40,6 +41,12 @@ fn main() {
     // windows.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if cli::wanted(&args) {
+        // Match the app's default-config fallback without creating a file just to run `horin help`.
+        let cfg = std::fs::read_to_string(config::config_path())
+            .ok()
+            .and_then(|text| config::parse(&text).ok())
+            .unwrap_or_default();
+        i18n::set_from_config(&cfg);
         std::process::exit(cli::main(&args));
     }
     // Started by `horin <command>`: no window, just the menu bar item and the socket. The
@@ -50,6 +57,7 @@ fn main() {
         unsafe { std::env::remove_var(control::BACKGROUND_ENV) };
     }
     let config = config::load_from(&config::config_path());
+    i18n::set_from_config(&config);
     // The file as horin starts with it. One that doesn't parse counts as edited, so horin
     // leaves it alone until it is fixed instead of overwriting it with defaults.
     let on_disk =

@@ -3,6 +3,7 @@
 
 import { api, on, type CalEvent, type Config, type MainRequest, type PopoverData, type ThemeFile } from "./api";
 import { icons } from "./icons";
+import { setLanguage, setSystemLocale } from "./i18n";
 import { el } from "./state";
 import { applyThemeColors, clearThemeColors, effectiveMode, onlyVariant, pickSection } from "./theme";
 import { applyPrefs, formatTime, relative, setLocale } from "./time";
@@ -129,6 +130,8 @@ async function start(): Promise<void> {
   theme = b.theme;
   appearance = b.appearance;
   setLocale(b.locale);
+  setSystemLocale(b.locale);
+  setLanguage(cfg.ui.language);
   applyPrefs(cfg);
   applyTheme();
   await load();
@@ -142,6 +145,7 @@ async function start(): Promise<void> {
     on<Config>("config://changed", async (next) => {
       const themeChanged = next.ui.theme !== cfg?.ui.theme;
       cfg = next;
+      setLanguage(next.ui.language);
       applyPrefs(next);
       if (themeChanged) theme = next.ui.theme === "horin" ? null : await api.getTheme(next.ui.theme).catch(() => null);
       applyTheme();

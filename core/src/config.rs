@@ -74,6 +74,8 @@ pub struct UiConfig {
     /// "horin" (built-in) or the name of a theme file.
     pub theme: String,
     pub mode: Mode,
+    /// UI language: `"system"` (follow the Mac), `"en"` or `"zh-CN"`.
+    pub language: String,
     pub sidebar_visible: bool,
     pub sidebar_width: u32,
     /// The details panel on the right (shown for the selected event).
@@ -119,6 +121,7 @@ impl Default for UiConfig {
         Self {
             theme: "horin".into(),
             mode: Mode::System,
+            language: "system".into(),
             sidebar_visible: true,
             sidebar_width: 232,
             details_visible: true,
@@ -453,6 +456,9 @@ pub fn parse(text: &str) -> Result<Config, toml::de::Error> {
     // Only "circle" changes the today marker; anything else is the rounded square.
     if cfg.ui.today_style != "circle" {
         cfg.ui.today_style = "rounded".into();
+    }
+    if !matches!(cfg.ui.language.as_str(), "system" | "en" | "zh-CN") {
+        cfg.ui.language = "system".into();
     }
     if !matches!(cfg.ui.weather_unit.as_str(), "celsius" | "fahrenheit") {
         cfg.ui.weather_unit = "system".into();

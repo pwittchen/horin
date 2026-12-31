@@ -609,6 +609,13 @@ Same model as kayet (see kayet SPEC §9). horin can load kayet theme files uncha
 
 Location: `~/.horin/config.toml`. Missing file or keys → defaults, written back.
 
+**UI language:** `[ui] language = "system" | "en" | "zh-CN"`, default `system` (follows the Mac's
+preferred language; Simplified Chinese selects `zh-CN`, while Traditional Chinese and everything
+else fall back to English). The setting appears in Settings → Appearance once the UI is translated.
+Messages use stable dotted IDs in `locales/en.json` (source of truth and fallback) and
+`locales/zh-CN.json` (Simplified Chinese overrides only); both the TypeScript frontend and the Rust
+core read the same files, so an untranslated ID always shows its English text.
+
 **Folder:** when `~/.config/horin` exists (a folder, or a link to one), horin uses it instead of
 `~/.horin` for everything: `config.toml`, `themes/`, `app.sock` and `mcp.json`. The two are never
 merged, and horin doesn't create `~/.config/horin` or move anything there by itself. Wherever this
@@ -626,6 +633,7 @@ open_events_in = { name = "", url = "" }  # app for "Open in …" (8.4); empty u
 [ui]
 theme = "horin"
 mode = "system"                # "system" | "light" | "dark"
+language = "system"            # "system" | "en" | "zh-CN"
 sidebar_visible = true
 sidebar_width = 232
 details_visible = true        # the right pane (event details)
